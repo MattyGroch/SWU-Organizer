@@ -451,6 +451,10 @@ function UpgradeRow({
       <span className={styles.upgradeText}>
         {u.count > 1 ? `${u.count} × ` : ''}
         <strong>{cardName}</strong>: {variantLabel(u.from)} → {variantLabel(u.to)}
+        <span className={styles.shared}>
+          {' '}
+          · {u.setKey} p{page} r{row} c{column}
+        </span>
         {u.alsoFor && <span className={styles.shared}> · also fits {u.alsoFor.join(', ')}</span>}
       </span>
       {!confirming && (
