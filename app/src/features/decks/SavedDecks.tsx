@@ -6,6 +6,7 @@ import {
   deckHoldings,
   deckStatus,
   inBoxCounts,
+  preconTotals,
   swapAllInBox,
   type DeckStatus,
   type HomeLookup,
@@ -638,11 +639,14 @@ function SavedDeckItem({
 
   const needed = cardsNeeded(deck, owned);
   const sideNeeded = sideboardNeeded(deck, owned);
-  const rows = expanded ? contentsToRows(deck, lookup, owned) : [];
+  const rows = expanded ? contentsToRows(deck, lookup, owned, preconTotals(library, deck.id)) : [];
   const panelId = `deck-${deck.id}`;
 
   async function copyMissing() {
-    const list = formatMissingCardsList(contentsToRows(deck, lookup, owned), true);
+    const list = formatMissingCardsList(
+      contentsToRows(deck, lookup, owned, preconTotals(library, deck.id)),
+      true,
+    );
     if (!list) {
       showToast({ tone: 'info', message: `Nothing missing for “${deck.name}”.` });
       return;
