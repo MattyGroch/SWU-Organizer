@@ -1,4 +1,5 @@
 import {
+  printingNumbers,
   VARIANTS,
   type CatalogCard,
   type LoadedSet,
@@ -262,6 +263,7 @@ export function displayCards(
       for (const printing of card.printings) {
         const copies = counts.byVariant[printing.variant] ?? 0;
         const price = set.prices.get(printing.num) ?? 0;
+        if (printingNumbers(printing).length > 1) continue;
         if (copies > 0 && price > 0)
           out.push({ setKey: set.setKey, card, printing, price, copies });
       }
