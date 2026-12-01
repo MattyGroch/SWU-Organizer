@@ -31,6 +31,7 @@ import { DeckRowsTable, type BoxColumn } from './DeckRowsTable';
 import { DECK_GROUPS, groupDecks, type DeckGroupKey } from './deckGroups';
 import {
   cardsNeeded,
+  sideboardNeeded,
   contentsToRows,
   deckAspects,
   formatLabel,
@@ -328,6 +329,33 @@ function StatusPill({
   deck,
   status,
   needed,
+  sideNeeded,
+}: {
+  deck: SavedDeck;
+  status: DeckStatus;
+  needed: number;
+  sideNeeded: number;
+}) {
+  return (
+    <>
+      <MainBadges deck={deck} status={status} needed={needed} />
+      {sideNeeded > 0 && (
+        <span
+          className={styles.badge}
+          data-tone="warning"
+          title="Sideboard cards you don't own yet. The deck can be built without them."
+        >
+          Sideboard: need {sideNeeded}
+        </span>
+      )}
+    </>
+  );
+}
+
+function MainBadges({
+  deck,
+  status,
+  needed,
 }: {
   deck: SavedDeck;
   status: DeckStatus;
@@ -592,6 +620,7 @@ function SavedDeckItem({
   const [nameDraft, setNameDraft] = useState(deck.name);
 
   const needed = cardsNeeded(deck, owned);
+  const sideNeeded = sideboardNeeded(deck, owned);
   const rows = expanded ? contentsToRows(deck, lookup, owned) : [];
   const panelId = `deck-${deck.id}`;
 
@@ -665,7 +694,7 @@ function SavedDeckItem({
 
         <span className={styles.badges}>
           <span className={styles.badge}>{formatLabel(deck)}</span>
-          <StatusPill deck={deck} status={status} needed={needed} />
+          <StatusPill deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />
           {upgrades.length > 0 && (
             <button
               type="button"

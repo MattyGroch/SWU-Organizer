@@ -116,13 +116,22 @@ export function contentsToRows(
 }
 
 /** Copies to buy before the deck can be built — leader, base and main deck, not sideboard. */
-export function cardsNeeded(contents: DeckContents, owned: OwnedLookup): number {
+export function cardsNeeded(
+  contents: DeckContents,
+  owned: OwnedLookup,
+  includeSideboard = false,
+): number {
   let needed = 0;
-  for (const [key, count] of requiredCounts(contents)) {
+  for (const [key, count] of requiredCounts(contents, includeSideboard)) {
     const { setKey, baseNumber } = parseCardKey(key);
     needed += Math.max(0, count - owned(setKey, baseNumber));
   }
   return needed;
+}
+
+/** Copies of sideboard cards still to buy: not needed to build, but the table lists them. */
+export function sideboardNeeded(contents: DeckContents, owned: OwnedLookup): number {
+  return cardsNeeded(contents, owned, true) - cardsNeeded(contents, owned);
 }
 
 export function formatLabel(deck: DeckContents & { format?: PlayFormat }): string {
