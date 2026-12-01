@@ -334,6 +334,11 @@ export function planConstruct(
   library: DeckLibrary,
   homes: HomeLookup,
   includeSideboard: boolean,
+  /**
+   * Take from your other built decks before the binder. Every such offer counts as taken
+   * unless its `${deckId}|${cardKey}` is in `declined`; the binder covers the rest.
+   */
+  preferDecks?: { declined: ReadonlySet<string> },
 ): ConstructLine[] {
   const inBox = inBoxCounts(deck, library);
   const here = inPlace(homes, library);
@@ -344,16 +349,34 @@ export function planConstruct(
     if (need <= 0) continue;
     const { setKey, baseNumber } = parseCardKey(key);
 
-    const { binder, bulk } = here(setKey, baseNumber);
-    const fromBinder = Math.min(need, pullableCount(binder));
-    const bulkPrintings = takeVariants(bulk, need - fromBinder);
-    const fromBulk = sumVariants(bulkPrintings);
-    let rest = need - fromBinder - fromBulk;
-
     const fromDecks: DeckSource[] = [];
+    // Copies another built deck of yours has already been chosen to cover.
+    let covered = 0;
+    if (preferDecks) {
+      // Deck-first: your own built decks are offered before the binder is touched, and
+      // each taken offer shrinks what the binder has to give.
+      let offerRest = need;
+      for (const other of library.customDecks) {
+        if (offerRest <= 0) break;
+        if (other.precon || other.id === deck.id || !other.constructed) continue;
+        const held = lendableCounts(other, library).get(key) ?? 0;
+        if (held <= 0) continue;
+        const count = Math.min(offerRest, held);
+        fromDecks.push({ deckId: other.id, deckName: other.name, available: count });
+        offerRest -= count;
+        if (!preferDecks.declined.has(`${other.id}|${key}`)) covered += count;
+      }
+    }
+
+    const { binder, bulk } = here(setKey, baseNumber);
+    const fromBinder = Math.min(need - covered, pullableCount(binder));
+    const bulkPrintings = takeVariants(bulk, need - covered - fromBinder);
+    const fromBulk = sumVariants(bulkPrintings);
+    let rest = need - covered - fromBinder - fromBulk;
+
     // Your own built decks first; a precon only once nothing else can cover it.
     const donors = [
-      ...library.customDecks.filter((other) => !other.precon),
+      ...(preferDecks ? [] : library.customDecks.filter((other) => !other.precon)),
       ...library.customDecks.filter((other) => other.precon),
     ];
     for (const other of donors) {

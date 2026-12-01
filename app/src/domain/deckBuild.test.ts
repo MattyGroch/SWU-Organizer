@@ -621,3 +621,34 @@ describe('swapAllInBox', () => {
     expect(result.library).toBe(lib);
   });
 });
+
+describe('planConstruct, deck-first', () => {
+  const a = deck('a');
+  const b = deck('b', { constructed: true, pulledCards: [ref(33, 3)] });
+  // Six #33 owned: three are in deck B, three at home in the binder.
+  const homes = owning({ 1: 1, 19: 1, 33: 6 });
+  const line33 = (declined: string[] = []) =>
+    planConstruct(a, library(a, b), homes, false, { declined: new Set(declined) }).find(
+      (l) => l.baseNumber === 33,
+    )!;
+
+  it('offers other built decks and leaves the binder alone', () => {
+    expect(line33()).toMatchObject({
+      fromBinder: 0,
+      fromDecks: [{ deckId: 'b', available: 3 }],
+      unowned: 0,
+    });
+  });
+
+  it('falls back to the binder for an offer that is declined, still listing it', () => {
+    expect(line33(['b|SOR:33'])).toMatchObject({
+      fromBinder: 3,
+      fromDecks: [{ deckId: 'b', available: 3 }],
+    });
+  });
+
+  it('is unchanged without the option: binder first', () => {
+    const line = planConstruct(a, library(a, b), homes, false).find((l) => l.baseNumber === 33)!;
+    expect(line).toMatchObject({ fromBinder: 3, fromDecks: [] });
+  });
+});

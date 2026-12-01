@@ -85,6 +85,10 @@ export function PickListDialog({
   const [includeSideboard, setIncludeSideboard] = useState(false);
   /** `${deckId}|${cardKey}` for every copy chosen to be taken from another deck. */
   const [taken, setTaken] = useState<Set<string>>(() => new Set());
+  /** Pull from your other built decks before the binder. */
+  const [preferDecks, setPreferDecks] = useState(false);
+  /** In deck-first mode every deck offer counts as taken, except these. */
+  const [declined, setDeclined] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -99,8 +103,17 @@ export function PickListDialog({
   };
 
   const plan = useMemo(
-    () => (mode === 'construct' ? planConstruct(deck, library, homes, includeSideboard) : []),
-    [mode, deck, library, homes, includeSideboard],
+    () =>
+      mode === 'construct'
+        ? planConstruct(
+            deck,
+            library,
+            homes,
+            includeSideboard,
+            preferDecks ? { declined } : undefined,
+          )
+        : [],
+    [mode, deck, library, homes, includeSideboard, preferDecks, declined],
   );
 
   const binderGroups = useMemo(() => groupInBinderOrder(plan, setOrder), [plan, setOrder]);
@@ -121,27 +134,50 @@ export function PickListDialog({
 
   const pullCount = plan.reduce((sum, l) => sum + l.fromBinder, 0);
   const bulkCount = plan.reduce((sum, l) => sum + l.fromBulk, 0);
-  const takeCount = deckOffers.reduce(
-    (sum, o) => sum + (taken.has(o.id) ? o.source.available : 0),
-    0,
-  );
-  const leftCount = deckOffers.reduce(
-    (sum, o) => sum + (taken.has(o.id) ? 0 : o.source.available),
-    0,
-  );
+  // Deck-first mode takes every deck offer unless declined; precons are always opt-in.
+  const isTaken = (offer: { id: string; source: { precon?: boolean } }) =>
+    preferDecks && !offer.source.precon ? !declined.has(offer.id) : taken.has(offer.id);
+  const takeCount = deckOffers.reduce((sum, o) => sum + (isTaken(o) ? o.source.available : 0), 0);
+  const leftCount = deckOffers.reduce((sum, o) => sum + (isTaken(o) ? 0 : o.source.available), 0);
   const unownedCount = unowned.reduce((sum, l) => sum + l.unowned, 0);
 
   function close() {
     dialogRef.current?.close();
   }
 
-  function toggleTake(id: string) {
-    setTaken((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function flip(current: Set<string>, id: string) {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  }
+
+  function toggleTake(offer: Offer) {
+    if (preferDecks && !offer.source.precon) setDeclined((current) => flip(current, offer.id));
+    else setTaken((current) => flip(current, offer.id));
+  }
+
+  function setAllTaken(offers: Offer[], on: boolean) {
+    const ids = offers.map((offer) => offer.id);
+    if (preferDecks && !offers[0]?.source.precon) {
+      setDeclined((current) => {
+        const next = new Set(current);
+        for (const id of ids) {
+          if (on) next.delete(id);
+          else next.add(id);
+        }
+        return next;
+      });
+    } else {
+      setTaken((current) => {
+        const next = new Set(current);
+        for (const id of ids) {
+          if (on) next.add(id);
+          else next.delete(id);
+        }
+        return next;
+      });
+    }
   }
 
   async function copyPurchaseList() {
@@ -167,14 +203,12 @@ export function PickListDialog({
         baseNumber: line.baseNumber,
         count: line.fromBinder + line.fromBulk,
       }));
-    const takes = deckOffers
-      .filter((offer) => taken.has(offer.id))
-      .map((offer) => ({
-        deckId: offer.source.deckId,
-        setKey: offer.line.setKey,
-        baseNumber: offer.line.baseNumber,
-        count: offer.source.available,
-      }));
+    const takes = deckOffers.filter(isTaken).map((offer) => ({
+      deckId: offer.source.deckId,
+      setKey: offer.line.setKey,
+      baseNumber: offer.line.baseNumber,
+      count: offer.source.available,
+    }));
     onConstruct(pulls, takes);
     const missing = leftCount + unownedCount;
     showToast({
@@ -435,6 +469,14 @@ export function PickListDialog({
             <span>Include sideboard</span>
           </label>
 
+          <label className={styles.checkbox}>
+            <Checkbox
+              checked={preferDecks}
+              onChange={(event) => setPreferDecks(event.target.checked)}
+            />
+            <span>Take from other built decks before the binder</span>
+          </label>
+
           <p className={styles.totals}>
             <strong>{pullCount}</strong> from the binder
             {bulkCount > 0 && (
@@ -483,10 +525,15 @@ export function PickListDialog({
           <OfferList
             id="from-decks-title"
             title="In other built decks"
-            note="The binder and bulk box are out of these. Take them and that deck stays built, flagged as missing the card — or leave them, and this deck is built without it."
+            note={
+              preferDecks
+                ? 'Taken from these before the binder. That deck stays built, flagged as missing the card. Untick one and the binder covers it instead.'
+                : 'The binder and bulk box are out of these. Take them and that deck stays built, flagged as missing the card — or leave them, and this deck is built without it.'
+            }
             offers={deckOffers.filter((offer) => !offer.source.precon)}
-            taken={taken}
+            isTaken={isTaken}
             onToggle={toggleTake}
+            onToggleAll={setAllTaken}
             card={card}
           />
 
@@ -495,8 +542,9 @@ export function PickListDialog({
             title="In your precons"
             note="Only a precon has these. Take one and that precon is marked as missing the card; it goes back when this deck is put away or no longer lists it. Leave them, and this deck is built without it."
             offers={deckOffers.filter((offer) => offer.source.precon)}
-            taken={taken}
+            isTaken={isTaken}
             onToggle={toggleTake}
+            onToggleAll={setAllTaken}
             card={card}
           />
 
@@ -556,16 +604,18 @@ function OfferList({
   title,
   note,
   offers,
-  taken,
+  isTaken,
   onToggle,
+  onToggleAll,
   card,
 }: {
   id: string;
   title: string;
   note: string;
   offers: Offer[];
-  taken: Set<string>;
-  onToggle: (id: string) => void;
+  isTaken: (offer: Offer) => boolean;
+  onToggle: (offer: Offer) => void;
+  onToggleAll: (offers: Offer[], on: boolean) => void;
   card: (setKey: SetKey, baseNumber: number) => Named;
 }) {
   if (offers.length === 0) return null;
@@ -575,13 +625,20 @@ function OfferList({
         {title}
       </h3>
       <p className={styles.muted}>{note}</p>
+      <label className={styles.checkbox}>
+        <Checkbox
+          checked={offers.every(isTaken)}
+          onChange={(event) => onToggleAll(offers, event.target.checked)}
+        />
+        <span>Take all</span>
+      </label>
       <ul className={styles.offers}>
         {offers.map((offer) => {
           const { name, subtitle, aspects } = card(offer.line.setKey, offer.line.baseNumber);
           return (
             <li key={offer.id}>
               <label className={styles.checkbox}>
-                <Checkbox checked={taken.has(offer.id)} onChange={() => onToggle(offer.id)} />
+                <Checkbox checked={isTaken(offer)} onChange={() => onToggle(offer)} />
                 <span>
                   Take <strong>{offer.source.available}×</strong>{' '}
                   <AspectIcons className={styles.aspects} aspects={aspects} /> {name}
