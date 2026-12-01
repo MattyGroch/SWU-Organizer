@@ -14,6 +14,11 @@ import type { Homes } from '~/domain/ownership';
 import { binderLayout } from '~/domain/binder';
 import { variantLabel } from '~/domain/catalog';
 import { formatSwudbJson } from '~/domain/deckExport';
+import {
+  libraryPrestige,
+  type DeckPrestige,
+  type PrestigePriceLookup,
+} from '~/domain/deckPrestige';
 import { libraryUpgrades, upgradeCount, type DeckUpgrade } from '~/domain/deckUpgrades';
 import {
   formatMissingCardsList,
@@ -22,6 +27,7 @@ import {
 } from '~/domain/decklist';
 import type { DeckLibrary, SavedDeck } from '~/domain/decks';
 import type { SetKey } from '~/domain/types';
+import { formatUsd } from '~/ui/format';
 import { useToast } from '~/ui/toastContext';
 
 import { AspectIcons } from '../binder/AspectIcons';
@@ -52,6 +58,8 @@ type Props = {
   /** What a deck could still take: in the binder or the bulk box, not in a deck. */
   pullable: OwnedLookup;
   onUpdate: (id: string, patch: DeckPatch) => void;
+  /** Prestige and Prestige Foil prices, for what you could still buy. */
+  prestigePrices: PrestigePriceLookup;
   onDelete: (deck: SavedDeck, index: number) => void;
   onOpenPickList: (deck: SavedDeck, mode: 'construct' | 'deconstruct') => void;
   onAdjustBox: (deck: SavedDeck, row: DeckRowWithNeed, delta: 1 | -1, max: number) => void;
@@ -98,6 +106,7 @@ export function SavedDecks({
   owned,
   homes,
   pullable,
+  prestigePrices,
   onUpdate,
   onDelete,
   onOpenPickList,
@@ -117,6 +126,7 @@ export function SavedDecks({
   // Every deck that could use a binder copy is flagged, so you choose which one gets it.
   const upgradesByDeck = libraryUpgrades(library, homes);
   const holdings = deckHoldings(library);
+  const prestigeByDeck = libraryPrestige(library, homes, prestigePrices);
   const preconNames = new Map(
     decks.flatMap((deck) => (deck.precon ? [[deck.precon, deck.name] as const] : [])),
   );
@@ -163,6 +173,8 @@ export function SavedDecks({
         preconNames={preconNames}
         status={statusOf(deck)}
         upgrades={upgradesByDeck.get(deck.id) ?? []}
+        prestige={prestigeByDeck.get(deck.id)}
+        cardName={(setKey, base) => lookup.get(setKey)?.byNumber.get(base)?.Name ?? `#${base}`}
         holdings={holdings.get(deck.id)}
         homes={homes}
         lookup={lookup}
@@ -275,6 +287,9 @@ type ItemProps = {
   status: DeckStatus;
   /** Better printings in the binder than the ones this built deck holds. */
   upgrades: DeckUpgrade[];
+  /** Prestige printings you could buy for this deck; absent when none apply. */
+  prestige: DeckPrestige | undefined;
+  cardName: (setKey: SetKey, baseNumber: number) => string;
   /** What the deck's box holds, per card, by home: where a swapped-out copy goes back to. */
   holdings: Map<string, Homes> | undefined;
   homes: HomeLookup;
@@ -599,6 +614,8 @@ function SavedDeckItem({
   preconNames,
   status,
   upgrades,
+  prestige,
+  cardName,
   holdings,
   homes,
   lookup,
@@ -863,6 +880,36 @@ function SavedDeckItem({
                 ))}
               </ul>
             </section>
+          )}
+          {prestige && (
+            <details className={styles.upgrades} aria-label="Prestige you could buy">
+              <summary className={styles.upgradesTitle}>
+                Prestige you could buy · {prestige.copies}{' '}
+                {prestige.copies === 1 ? 'copy' : 'copies'} · {formatUsd(prestige.prestigeTotal)}
+              </summary>
+              <p className={styles.upgradesNote}>
+                Copies in this deck that are a lesser printing and have a Prestige. All of them as
+                Prestige would cost about {formatUsd(prestige.prestigeTotal)}, or about{' '}
+                {formatUsd(prestige.prestigeFoilTotal)} as Prestige Foil. Prestige Serialized is
+                left out. Market prices; nothing here changes your collection.
+              </p>
+              <ul className={styles.upgradeList}>
+                {prestige.rows.map((r) => (
+                  <li key={`${r.setKey}:${r.baseNumber}`} className={styles.upgradeItem}>
+                    <span className={styles.upgradeText}>
+                      {r.count > 1 ? `${r.count} × ` : ''}
+                      <strong>{cardName(r.setKey, r.baseNumber)}</strong>
+                      <span className={styles.shared}>
+                        {' '}
+                        · {r.setKey}
+                        {r.prestige !== undefined && ` · Prestige ${formatUsd(r.prestige)}`}
+                        {r.prestigeFoil !== undefined && ` · Foil ${formatUsd(r.prestigeFoil)}`}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
           <DeckRowsTable
             rows={rows}

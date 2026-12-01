@@ -5,6 +5,7 @@ import { db } from '~/data/db';
 import type { LoadedSet } from '~/domain/catalog';
 import { available, type HomeLookup, type OwnedLookup } from '~/domain/deckBuild';
 import type { DeckLookupSet } from '~/domain/decklist';
+import type { PrestigePriceLookup } from '~/domain/deckPrestige';
 import type { DeckLibrary } from '~/domain/decks';
 import {
   homesOf,
@@ -82,5 +83,26 @@ export function useDeckCollection(
     [sets],
   );
 
-  return { lookup, setOrder, owned, homes, pullable, quotaOf };
+  /** Prestige and Prestige Foil market prices per card, for the "could buy" list. */
+  const prestigePrices = useMemo<PrestigePriceLookup>(
+    () => (setKey, base) => {
+      const set = sets.get(setKey);
+      const printings = set?.printingsByBase.get(base);
+      if (!set || !printings) return undefined;
+      const priceOf = (variant: string) => {
+        const printing = printings.find((p) => p.variant === variant);
+        return printing ? set.prices.get(printing.num) : undefined;
+      };
+      const prestige = priceOf('prestige');
+      const prestigeFoil = priceOf('prestige-foil');
+      if (prestige === undefined && prestigeFoil === undefined) return undefined;
+      return {
+        ...(prestige !== undefined && { prestige }),
+        ...(prestigeFoil !== undefined && { prestigeFoil }),
+      };
+    },
+    [sets],
+  );
+
+  return { lookup, setOrder, owned, homes, pullable, quotaOf, prestigePrices };
 }
