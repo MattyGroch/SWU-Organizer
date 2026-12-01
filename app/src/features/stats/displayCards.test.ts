@@ -14,6 +14,7 @@ const card = (base: number, name: string): CatalogCard => ({
   printings: [
     { num: `${base}`, variant: 'normal' },
     { num: `${base}H`, variant: 'hyperspace-foil' },
+    { num: `P${base}`, variant: 'promo', aliases: [`G${base}`] },
     { num: `P${base}F`, variant: 'promo-foil', aliases: [`G${base}F`] },
   ],
 });
@@ -27,6 +28,7 @@ const set = {
     ['2', 40],
     ['2H', 2],
     ['P1F', 99],
+    ['P2', 1],
   ]),
 } as unknown as LoadedSet;
 
@@ -56,8 +58,26 @@ describe('displayCards', () => {
     ]);
   });
 
-  it('leaves out promos, whose owned number (and so price) is unknown', () => {
+  it('leaves out a promo with several numbers when no promo is chosen', () => {
     const out = displayCards([set], ownership, 8);
+    expect(out.some((d) => d.printing.variant === 'promo-foil')).toBe(false);
+  });
+
+  it('uses the binder promo choice for the art and the price of that number', () => {
+    const out = displayCards([set], ownership, 8, { 'SOR:1': 'P1' });
+    const promo = out.find((d) => d.printing.variant === 'promo-foil');
+    expect(promo).toMatchObject({ promoArt: 'P1', price: 99 });
+    expect(out[0]).toBe(promo);
+  });
+
+  it('shows a chosen promo with no price after the ranked cards', () => {
+    const out = displayCards([set], ownership, 1, { 'SOR:1': 'G1' });
+    expect(out.map((d) => d.printing.variant)).toEqual(['normal', 'promo-foil']);
+    expect(out[1]).toMatchObject({ promoArt: 'G1', price: undefined });
+  });
+
+  it('ignores a choice that is not one of the card promos', () => {
+    const out = displayCards([set], ownership, 8, { 'SOR:1': 'nope' });
     expect(out.some((d) => d.printing.variant === 'promo-foil')).toBe(false);
   });
 

@@ -6,6 +6,7 @@ import {
   type Printing,
   type VariantSlug,
 } from '~/domain/catalog';
+import { promoArtKey } from '~/data/binderSettings';
 import { cardValue, ownedFor, type OwnedCounts, type VariantCounts } from '~/domain/ownership';
 import type { DeckCardRef } from '~/domain/deckContents';
 import type { PreconCatalogEntry } from '~/domain/precons';
@@ -233,43 +234,65 @@ export type DisplayCard = {
   setKey: SetKey;
   card: CatalogCard;
   printing: Printing;
-  /** What one copy of this printing sells for. */
-  price: number;
+  /** What one copy of this printing sells for; unknown for a promo whose number has no price. */
+  price: number | undefined;
   /** Copies of this printing owned. */
   copies: number;
+  /** The promo picture the binder shows for this card: which promo you own. */
+  promoArt?: string;
 };
 
 /**
  * The printings worth showing off: the owned printings with the highest price per copy,
- * most valuable first. A printing appears once however many copies you own, and cards
+ * most valuable first. A printing appears once however many copies you own, and printings
  * with no price are left out.
  *
- * A printing that answers to several numbers (a card's Promos: `P25-95` and `G25-2`) is
- * left out too. The collection records only that you own "a Promo", not which, and the
- * price is the first number's alone — which may be a far dearer promo than yours.
+ * Promos are the exception. A card's promos (`P25-95`, `G25-2`) are one printing to the
+ * collection, so which you own isn't recorded; the binder's promo picture choice stands
+ * in for it. That choice sets the art and, where its number has a price, the price. An
+ * unpriced choice is still shown, after the ranked cards. A promo with no choice is left
+ * out when it has several numbers, as the price is the first number's alone — which may
+ * be a far dearer promo than yours.
  */
 export function displayCards(
   sets: readonly LoadedSet[],
   ownership: ReadonlyMap<SetKey, ReadonlyMap<number, OwnedCounts>>,
   limit: number,
+  promoArt: Readonly<Record<string, string>> = {},
 ): DisplayCard[] {
-  const out: DisplayCard[] = [];
+  const priced: DisplayCard[] = [];
+  const unpriced: DisplayCard[] = [];
   for (const set of sets) {
     const owned = ownership.get(set.setKey);
     if (!owned) continue;
     for (const card of set.cardsByBase.values()) {
       const counts = ownedFor(owned, card.base);
       if (counts.total <= 0) continue;
+      const chosen = promoArt[promoArtKey(set.setKey, card.base)];
+      const promoNumbers = card.printings
+        .filter((p) => p.variant === 'promo')
+        .flatMap((p) => printingNumbers(p));
+      const choice = chosen && promoNumbers.includes(chosen) ? chosen : undefined;
       for (const printing of card.printings) {
         const copies = counts.byVariant[printing.variant] ?? 0;
+        if (copies <= 0) continue;
+        const isPromo = printing.variant === 'promo' || printing.variant === 'promo-foil';
+        const ambiguous = printingNumbers(printing).length > 1;
+        if (isPromo && ambiguous && choice) {
+          // Foil promo prices sit under the plain number plus F (`P25-95F`).
+          const number = printing.variant === 'promo-foil' ? `${choice}F` : choice;
+          const price = set.prices.get(number);
+          const item = { setKey: set.setKey, card, printing, price, copies, promoArt: choice };
+          (price && price > 0 ? priced : unpriced).push(item);
+          continue;
+        }
+        if (ambiguous) continue;
         const price = set.prices.get(printing.num) ?? 0;
-        if (printingNumbers(printing).length > 1) continue;
-        if (copies > 0 && price > 0)
-          out.push({ setKey: set.setKey, card, printing, price, copies });
+        if (price > 0) priced.push({ setKey: set.setKey, card, printing, price, copies });
       }
     }
   }
-  return out
-    .sort((a, b) => b.price - a.price || a.card.name.localeCompare(b.card.name))
-    .slice(0, limit);
+  const byPrice = (a: DisplayCard, b: DisplayCard) =>
+    (b.price ?? 0) - (a.price ?? 0) || a.card.name.localeCompare(b.card.name);
+  return [...priced.sort(byPrice).slice(0, limit), ...unpriced.sort(byPrice)];
 }

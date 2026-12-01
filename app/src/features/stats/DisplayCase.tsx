@@ -29,7 +29,7 @@ function DisplayItem({ item }: { item: DisplayCard }) {
   const { card, printing, setKey } = item;
   // The art the binder would show for just this printing: foil siblings share the picture.
   const choice = selectArtPrinting(card, { total: 1, byVariant: { [printing.variant]: 1 } });
-  const artNumber = shownArtNumber(choice.printing, undefined);
+  const artNumber = shownArtNumber(choice.printing, item.promoArt);
   const { src, state } = useCardImage(artUrl(setKey, artNumber));
   const showArt = state === 'ready' && !!src;
   const rotated = isLandscapeArt(card.type);
@@ -39,7 +39,7 @@ function DisplayItem({ item }: { item: DisplayCard }) {
     <InventoryLink
       target={{ place: 'set', setKey, view: 'binder', card: card.base }}
       className={styles.item}
-      aria-label={`${label}, ${variantLabel(printing.variant)}, ${formatUsd(item.price)}${
+      aria-label={`${label}, ${variantLabel(printing.variant)}, ${item.price === undefined ? 'price unknown' : formatUsd(item.price)}${
         choice.foil ? '. Foil.' : ''
       }`}
     >
@@ -68,7 +68,9 @@ function DisplayItem({ item }: { item: DisplayCard }) {
         )}
       </span>
       <span className={styles.caption}>
-        <span className={styles.price}>{formatUsd(item.price)}</span>
+        <span className={styles.price}>
+          {item.price === undefined ? 'Price unknown' : formatUsd(item.price)}
+        </span>
         <span className={styles.name}>{label}</span>
         <span className={styles.printing}>{variantLabel(printing.variant)}</span>
       </span>

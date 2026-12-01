@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 
-import { binderEntries, useHiddenSets } from '~/data/binderSettings';
+import { binderEntries, useHiddenSets, usePromoArt } from '~/data/binderSettings';
 import {
   setNameWithoutKey,
   variantLabel,
@@ -79,6 +79,7 @@ function oneIn(perPack: number): string {
 export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
   const rows = useAllOwned();
   const hidden = useHiddenSets();
+  const promoArt = usePromoArt();
 
   const { library } = useDeckLibrary(precons);
 
@@ -102,7 +103,10 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
   }, [entries, hidden, allSets]);
 
   const highlights = useMemo(() => collectionHighlights(allSets, ownership), [allSets, ownership]);
-  const display = useMemo(() => displayCards(allSets, ownership, 8), [allSets, ownership]);
+  const display = useMemo(
+    () => displayCards(allSets, ownership, 8, promoArt),
+    [allSets, ownership, promoArt],
+  );
   const completions = useMemo(() => setCompletions(shownSets, ownership), [shownSets, ownership]);
   const allTotals = useMemo(() => sumCompletions(completions), [completions]);
   const { chase } = highlights;
