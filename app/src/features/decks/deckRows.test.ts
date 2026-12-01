@@ -4,7 +4,14 @@ import type { SavedDeck } from '~/domain/decks';
 
 import type { Card } from '~/domain/types';
 
-import { cardKind, cardsNeeded, deckAspects, formatLabel, orderDeckRows } from './deckRows';
+import {
+  cardKind,
+  cardsNeeded,
+  deckAspects,
+  formatLabel,
+  orderDeckRows,
+  sideboardNeeded,
+} from './deckRows';
 
 const ref = (baseNumber: number, count: number) => ({ setKey: 'SOR', baseNumber, count });
 
@@ -32,6 +39,15 @@ describe('cardsNeeded', () => {
     const owned = (_set: string, base: number) => (base === 33 ? 1 : 0);
     // Leader 1 + base 1 + 2 Death Troopers; the sideboard card does not count.
     expect(cardsNeeded(deck({}), owned)).toBe(4);
+  });
+});
+
+describe('sideboardNeeded', () => {
+  it('counts only sideboard copies to buy', () => {
+    const owned = (_set: string, base: number) => (base === 40 ? 0 : 5);
+    const d = deck({});
+    expect(cardsNeeded(d, owned)).toBe(0);
+    expect(sideboardNeeded(d, owned)).toBe(1);
   });
 });
 
