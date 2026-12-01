@@ -172,7 +172,16 @@ export function DeckRowsTable({ rows, label, box }: Props) {
                     <RarityBadge rarity={row.rarity} title={row.rarity} />
                   </td>
                   <td className={styles.numeric}>{row.count}</td>
-                  <td className={`${styles.numeric} ${styles.wideWithBox}`}>{row.have}</td>
+                  <td className={`${styles.numeric} ${styles.wideWithBox}`}>
+                    {row.have}
+                    {row.borrowed ? (
+                      <span
+                        title={`Includes ${row.borrowed} borrowed from a precon: in this deck, but reserved for that precon`}
+                      >
+                        *
+                      </span>
+                    ) : null}
+                  </td>
                   <td className={`${styles.numeric} ${styles.wideWithBox}`}>{row.needed || ''}</td>
                   <td className={`${styles.numeric} ${styles.wideOnly}`}>
                     {row.rowCost ? formatUsd(row.rowCost) : ''}

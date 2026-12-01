@@ -87,7 +87,13 @@ export type DeckResolution = {
 
 export type DeckLookupSet = { byNumber: Map<number, Card>; baseCards: Card[] };
 
-export type DeckRowWithNeed = ResolvedDeckRow & { have: number; needed: number; rowCost: number };
+export type DeckRowWithNeed = ResolvedDeckRow & {
+  have: number;
+  needed: number;
+  rowCost: number;
+  /** Of `have`, copies borrowed from a precon: in this deck's box, but not in the collection. */
+  borrowed?: number;
+};
 
 export type DeckSummary = {
   totalNeededCards: number;
