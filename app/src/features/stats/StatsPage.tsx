@@ -21,8 +21,10 @@ import { formatUsd } from '~/ui/format';
 import { Loader } from '~/ui/Loader';
 import { SetBadge } from '~/ui/SetBadge';
 
+import { DisplayCase } from './DisplayCase';
 import {
   collectionHighlights,
+  displayCards,
   printingBreakdown,
   printingProgress,
   setCompletions,
@@ -100,6 +102,7 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
   }, [entries, hidden, allSets]);
 
   const highlights = useMemo(() => collectionHighlights(allSets, ownership), [allSets, ownership]);
+  const display = useMemo(() => displayCards(allSets, ownership, 8), [allSets, ownership]);
   const completions = useMemo(() => setCompletions(shownSets, ownership), [shownSets, ownership]);
   const allTotals = useMemo(() => sumCompletions(completions), [completions]);
   const { chase } = highlights;
@@ -150,6 +153,15 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
           )}
         </div>
       </section>
+
+      {display.length > 0 && (
+        <section className={styles.section} aria-labelledby="stats-display">
+          <h2 id="stats-display" className={styles.heading}>
+            Display
+          </h2>
+          <DisplayCase cards={display} />
+        </section>
+      )}
 
       <section className={styles.section} aria-labelledby="stats-sets">
         <h2 id="stats-sets" className={styles.heading}>
