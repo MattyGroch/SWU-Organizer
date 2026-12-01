@@ -1,8 +1,8 @@
-import { parseCardKey, requiredCounts, type OwnedLookup } from '~/domain/deckBuild';
+import { cardKey, parseCardKey, requiredCounts, type OwnedLookup } from '~/domain/deckBuild';
 import type { DeckCardRef, DeckContents } from '~/domain/deckContents';
 import type { DeckRole, DeckLookupSet, DeckRowWithNeed } from '~/domain/decklist';
 import { FORMAT_RULES, type PlayFormat } from '~/domain/deckLegality';
-import { deckFormat } from '~/domain/decks';
+import { deckFormat, type PreconLoan } from '~/domain/decks';
 import type { SetKey } from '~/domain/types';
 
 export type { OwnedLookup };
@@ -12,10 +12,17 @@ function refToRow(
   role: DeckRole,
   lookup: Map<SetKey, DeckLookupSet>,
   owned: OwnedLookup,
+  /** Precon copies still to be counted; each row takes what it can use. */
+  loaned: Map<string, number>,
 ): DeckRowWithNeed | null {
   const card = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
   if (!card) return null;
-  const have = owned(ref.setKey, ref.baseNumber);
+  const key = cardKey(ref.setKey, ref.baseNumber);
+  const inCollection = owned(ref.setKey, ref.baseNumber);
+  // A copy borrowed from a precon is in this deck's box, though it is not in the collection.
+  const borrowed = Math.min(loaned.get(key) ?? 0, Math.max(0, ref.count - inCollection));
+  loaned.set(key, (loaned.get(key) ?? 0) - borrowed);
+  const have = inCollection + borrowed;
   const price = Number(card.MarketPrice ?? 0);
   const needed = Math.max(0, ref.count - have);
   return {
@@ -38,6 +45,7 @@ function refToRow(
     have,
     needed,
     rowCost: needed * price,
+    ...(borrowed > 0 && { borrowed }),
   };
 }
 
@@ -95,9 +103,19 @@ export function cardKind(
   return type;
 }
 
+/** Copies borrowed from precons, per card. */
+function loanCounts(loans: readonly PreconLoan[] | undefined): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const loan of loans ?? []) {
+    const key = cardKey(loan.setKey, loan.baseNumber);
+    map.set(key, (map.get(key) ?? 0) + loan.count);
+  }
+  return map;
+}
+
 /** A stored deck (saved or precon) as table rows, each with what you have and still need. */
 export function contentsToRows(
-  contents: DeckContents,
+  contents: DeckContents & { borrowed?: readonly PreconLoan[] },
   lookup: Map<SetKey, DeckLookupSet>,
   owned: OwnedLookup,
 ): DeckRowWithNeed[] {
@@ -107,9 +125,10 @@ export function contentsToRows(
   for (const ref of contents.mainDeck) roled.push([ref, 'deck']);
   for (const ref of contents.sideboard) roled.push([ref, 'sideboard']);
 
+  const loaned = loanCounts(contents.borrowed);
   const rows: DeckRowWithNeed[] = [];
   for (const [ref, role] of roled) {
-    const row = refToRow(ref, role, lookup, owned);
+    const row = refToRow(ref, role, lookup, owned, loaned);
     if (row) rows.push(row);
   }
   return rows;
@@ -117,20 +136,24 @@ export function contentsToRows(
 
 /** Copies to buy before the deck can be built — leader, base and main deck, not sideboard. */
 export function cardsNeeded(
-  contents: DeckContents,
+  contents: DeckContents & { borrowed?: readonly PreconLoan[] },
   owned: OwnedLookup,
   includeSideboard = false,
 ): number {
   let needed = 0;
+  const loaned = loanCounts(contents.borrowed);
   for (const [key, count] of requiredCounts(contents, includeSideboard)) {
     const { setKey, baseNumber } = parseCardKey(key);
-    needed += Math.max(0, count - owned(setKey, baseNumber));
+    needed += Math.max(0, count - owned(setKey, baseNumber) - (loaned.get(key) ?? 0));
   }
   return needed;
 }
 
 /** Copies of sideboard cards still to buy: not needed to build, but the table lists them. */
-export function sideboardNeeded(contents: DeckContents, owned: OwnedLookup): number {
+export function sideboardNeeded(
+  contents: DeckContents & { borrowed?: readonly PreconLoan[] },
+  owned: OwnedLookup,
+): number {
   return cardsNeeded(contents, owned, true) - cardsNeeded(contents, owned);
 }
 

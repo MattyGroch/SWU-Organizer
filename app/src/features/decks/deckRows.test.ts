@@ -7,6 +7,7 @@ import type { Card } from '~/domain/types';
 import {
   cardKind,
   cardsNeeded,
+  contentsToRows,
   deckAspects,
   formatLabel,
   orderDeckRows,
@@ -137,5 +138,40 @@ describe('orderDeckRows', () => {
     ]);
     // Each still knows where it was, for columns aligned with the input.
     expect(ordered.map((e) => e.index)).toEqual([7, 5, 6, 2, 4, 3, 0, 1]);
+  });
+});
+
+describe('cards borrowed from a precon', () => {
+  const loan = { preconKey: 'p', setKey: 'SOR', baseNumber: 33, count: 1 };
+  const lookup = new Map([
+    [
+      'SOR',
+      {
+        byNumber: new Map([
+          [1, { Name: 'L' } as Card],
+          [19, { Name: 'B' } as Card],
+          [33, { Name: 'M' } as Card],
+          [40, { Name: 'S' } as Card],
+        ]),
+        baseCards: [],
+      },
+    ],
+  ]);
+  // Own everything but the borrowed #33 (and the sideboard card).
+  const owned = (_set: string, base: number) => (base === 33 || base === 40 ? 2 : 1);
+
+  it('counts them as had, and not to buy', () => {
+    const d = deck({ borrowed: [loan] });
+    expect(cardsNeeded(d, owned)).toBe(0);
+    const row = contentsToRows(d, lookup, (_s, b) => (b === 33 ? 0 : 1)).find(
+      (r) => r.baseNumber === 33,
+    )!;
+    expect(row).toMatchObject({ have: 1, needed: 2, borrowed: 1 });
+  });
+
+  it('leaves the total alone when there is no loan', () => {
+    const none = (_s: string, b: number) => (b === 33 ? 0 : 1);
+    expect(cardsNeeded(deck({}), none)).toBe(3);
+    expect(cardsNeeded(deck({ borrowed: [loan] }), none)).toBe(2);
   });
 });
