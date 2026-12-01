@@ -132,6 +132,8 @@ export type DeckStats = {
 
 export type DeckLegality = {
   format: PlayFormat;
+  /** Minimum main-deck size after any base text that lowers it (e.g. Thermal Oscillator's -5). */
+  minDeck: number;
   /** True when the format was inferred from the decklist rather than chosen explicitly. */
   autoDetected: boolean;
   rules: FormatRules;
@@ -161,6 +163,17 @@ function displayTitle(row: ResolvedDeckRow): string {
 export function detectPlayFormat(rows: ResolvedDeckRow[]): PlayFormat {
   const leaderCopies = rows.filter((r) => r.role === 'leader').reduce((sum, r) => sum + r.count, 0);
   return leaderCopies >= 2 ? 'twinSuns' : 'premier';
+}
+
+/** Cards a base's text takes off the minimum deck size ("Your minimum deck size is decreased by 5 cards"). */
+export function deckSizeReduction(rows: ResolvedDeckRow[]): number {
+  let total = 0;
+  for (const row of rows) {
+    if (row.role !== 'base') continue;
+    const match = /minimum deck size is decreased by (\d+)/i.exec(row.text ?? '');
+    if (match) total += Number(match[1]);
+  }
+  return total;
 }
 
 export function deckStats(rows: ResolvedDeckRow[]): DeckStats {
@@ -199,6 +212,7 @@ export function checkDeckLegality(
   const format = choice === 'auto' ? detectPlayFormat(rows) : choice;
   const rules = FORMAT_RULES[format];
   const stats = deckStats(rows);
+  const minDeck = Math.max(0, rules.minDeck - deckSizeReduction(rows));
   const issues: DeckLegalityIssue[] = [];
 
   if (stats.leaderCount !== rules.leaders) {
@@ -228,11 +242,11 @@ export function checkDeckLegality(
     });
   }
 
-  if (stats.mainDeckSize < rules.minDeck) {
+  if (stats.mainDeckSize < minDeck) {
     issues.push({
       code: 'deck-size',
       severity: 'error',
-      message: `${rules.label} needs at least ${rules.minDeck} cards in the main deck — this deck has ${stats.mainDeckSize}.`,
+      message: `${rules.label} needs at least ${minDeck} cards in the main deck — this deck has ${stats.mainDeckSize}.`,
     });
   }
 
@@ -288,6 +302,7 @@ export function checkDeckLegality(
   return {
     format,
     autoDetected: choice === 'auto',
+    minDeck,
     rules,
     stats,
     issues,

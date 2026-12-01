@@ -45,6 +45,7 @@ function refToRow(
     rarity: card.Rarity,
     price,
     maxCopies: card.MaxCopies,
+    text: card.Text,
     ambiguous: false,
     have,
     needed,

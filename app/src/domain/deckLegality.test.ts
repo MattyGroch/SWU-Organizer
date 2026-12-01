@@ -97,6 +97,20 @@ describe('checkDeckLegality — Premier', () => {
     expect(codes(rows)).toEqual(['deck-size']);
   });
 
+  it('lowers the minimum when the base says so (Thermal Oscillator)', () => {
+    const oscillator = row({
+      role: 'base',
+      setKey: 'JTL',
+      baseNumber: 25,
+      count: 1,
+      text: 'Your minimum deck size is decreased by 5 cards.',
+    });
+    const ok = checkDeckLegality([premierDeck[0], oscillator, ...playsetDeck(45)]);
+    expect(ok.minDeck).toBe(45);
+    expect(ok.issues).toEqual([]);
+    expect(codes([premierDeck[0], oscillator, ...playsetDeck(42)])).toEqual(['deck-size']);
+  });
+
   it('flags a 4th copy of a card', () => {
     const rows = [...premierDeck, row({ role: 'deck', setKey: 'SOR', baseNumber: 100, count: 1 })];
     expect(codes(rows)).toContain('copy-limit');
@@ -301,7 +315,11 @@ describe('Premier rotation', () => {
 
     it('matches on name and subtitle, so a rotated card sharing only a name stays illegal', () => {
       expect(
-        isLegalIn('premier', { name: 'Rune Haako', subtitle: 'Scheming Second', setKey: 'SHD' }, iconsPool),
+        isLegalIn(
+          'premier',
+          { name: 'Rune Haako', subtitle: 'Scheming Second', setKey: 'SHD' },
+          iconsPool,
+        ),
       ).toBe(false);
       expect(isLegalIn('premier', { name: 'Only Old', setKey: 'SHD' }, iconsPool)).toBe(false);
       expect(
@@ -311,7 +329,14 @@ describe('Premier rotation', () => {
 
     it('the deck check raises no rotation error for old prints of reprinted cards', () => {
       const rows = [
-        row({ role: 'leader', setKey: 'SOR', baseNumber: 1, count: 1, name: 'Echo Base', subtitle: 'Hoth' }),
+        row({
+          role: 'leader',
+          setKey: 'SOR',
+          baseNumber: 1,
+          count: 1,
+          name: 'Echo Base',
+          subtitle: 'Hoth',
+        }),
         row({ role: 'deck', setKey: 'SOR', baseNumber: 2, count: 3, name: 'Death Trooper' }),
         row({ role: 'deck', setKey: 'SHD', baseNumber: 4, count: 1, name: 'Only Old' }),
       ];
