@@ -1,4 +1,10 @@
-import { VARIANTS, type LoadedSet, type VariantSlug } from '~/domain/catalog';
+import {
+  VARIANTS,
+  type CatalogCard,
+  type LoadedSet,
+  type Printing,
+  type VariantSlug,
+} from '~/domain/catalog';
 import { cardValue, ownedFor, type OwnedCounts, type VariantCounts } from '~/domain/ownership';
 import type { DeckCardRef } from '~/domain/deckContents';
 import type { PreconCatalogEntry } from '~/domain/precons';
@@ -220,4 +226,44 @@ export function collectionHighlights(
     }
   }
   return out;
+}
+
+export type DisplayCard = {
+  setKey: SetKey;
+  card: CatalogCard;
+  printing: Printing;
+  /** What one copy of this printing sells for. */
+  price: number;
+  /** Copies of this printing owned. */
+  copies: number;
+};
+
+/**
+ * The printings worth showing off: the owned printings with the highest price per copy,
+ * most valuable first. A printing appears once however many copies you own, and cards
+ * with no price are left out.
+ */
+export function displayCards(
+  sets: readonly LoadedSet[],
+  ownership: ReadonlyMap<SetKey, ReadonlyMap<number, OwnedCounts>>,
+  limit: number,
+): DisplayCard[] {
+  const out: DisplayCard[] = [];
+  for (const set of sets) {
+    const owned = ownership.get(set.setKey);
+    if (!owned) continue;
+    for (const card of set.cardsByBase.values()) {
+      const counts = ownedFor(owned, card.base);
+      if (counts.total <= 0) continue;
+      for (const printing of card.printings) {
+        const copies = counts.byVariant[printing.variant] ?? 0;
+        const price = set.prices.get(printing.num) ?? 0;
+        if (copies > 0 && price > 0)
+          out.push({ setKey: set.setKey, card, printing, price, copies });
+      }
+    }
+  }
+  return out
+    .sort((a, b) => b.price - a.price || a.card.name.localeCompare(b.card.name))
+    .slice(0, limit);
 }

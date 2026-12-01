@@ -9,10 +9,10 @@ import {
 } from '~/domain/ownership';
 import type { DeckHold } from '~/domain/deckBuild';
 import type { Card } from '~/domain/types';
-import type { CSSProperties, PointerEvent } from 'react';
 
 import { aspectBackground, isLightFill } from './aspect';
-import { foilMask } from './foilMask';
+import { FoilOverlay } from './FoilOverlay';
+import { releaseFoilLight, trackFoilLight } from './foilLight';
 import styles from './BinderCell.module.css';
 import { pocketDeckNames, pocketDecksTitle } from './deckHolds';
 import { RarityBadge } from './RarityBadge';
@@ -126,30 +126,14 @@ export function BinderCell({
         )}
 
         {isFoil && (
-          <span
-            className={styles.holo}
-            aria-hidden="true"
-            data-card-type={card.Type}
-            data-full-foil={choice?.fullFoil}
-            style={
-              {
-                // Staggers the idle animation, so a page of foils doesn't shimmer in lockstep.
-                '--foil-seed': (parseInt(String(card.Number), 10) || 0) % 7,
-                // Off the matte text boxes, which sit where the card's layout puts them. Not
-                // over the text layout (no art), and not on Prestige and Showcase, which are
-                // foil edge to edge.
-                ...(showArt &&
-                  !choice?.fullFoil && {
-                    maskImage: foilMask({
-                      type: card.Type,
-                      hasSubtitle: !!card.Subtitle,
-                      aspects: card.Aspects?.length ?? 0,
-                      artNumber,
-                      fortification: card.Traits?.includes('FORTIFICATION') ?? false,
-                    }),
-                  }),
-              } as CSSProperties
-            }
+          <FoilOverlay
+            type={card.Type}
+            hasSubtitle={!!card.Subtitle}
+            aspects={card.Aspects?.length ?? 0}
+            fortification={card.Traits?.includes('FORTIFICATION') ?? false}
+            number={card.Number}
+            artNumber={showArt ? artNumber : undefined}
+            fullFoil={!!choice?.fullFoil}
           />
         )}
 
@@ -185,25 +169,4 @@ export function BinderCell({
       </button>
     </div>
   );
-}
-
-/*
- * The foil light follows the pointer. Written straight to the element's style rather than
- * through state, so moving the mouse over a card never re-renders it. `data-tracking`
- * stops the idle drift animation, which would otherwise win over the inline values.
- */
-function trackFoilLight(event: PointerEvent<HTMLButtonElement>) {
-  if (event.pointerType !== 'mouse') return;
-  const el = event.currentTarget;
-  const box = el.getBoundingClientRect();
-  el.style.setProperty('--mx', `${((event.clientX - box.left) / box.width) * 100}%`);
-  el.style.setProperty('--my', `${((event.clientY - box.top) / box.height) * 100}%`);
-  el.dataset.tracking = 'true';
-}
-
-function releaseFoilLight(event: PointerEvent<HTMLButtonElement>) {
-  const el = event.currentTarget;
-  el.style.removeProperty('--mx');
-  el.style.removeProperty('--my');
-  delete el.dataset.tracking;
 }
