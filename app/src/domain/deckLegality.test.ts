@@ -111,6 +111,20 @@ describe('checkDeckLegality — Premier', () => {
     expect(codes([premierDeck[0], oscillator, ...playsetDeck(42)])).toEqual(['deck-size']);
   });
 
+  it('raises the minimum when the base says so', () => {
+    const big = row({
+      role: 'base',
+      setKey: 'JTL',
+      baseNumber: 26,
+      count: 1,
+      text: 'Your minimum deck size is increased by 10 cards.',
+    });
+    const result = checkDeckLegality([premierDeck[0], big, ...playsetDeck(51)]);
+    expect(result.minDeck).toBe(60);
+    expect(result.issues.map((i) => i.code)).toEqual(['deck-size']);
+    expect(codes([premierDeck[0], big, ...playsetDeck(60)])).toEqual([]);
+  });
+
   it('flags a 4th copy of a card', () => {
     const rows = [...premierDeck, row({ role: 'deck', setKey: 'SOR', baseNumber: 100, count: 1 })];
     expect(codes(rows)).toContain('copy-limit');

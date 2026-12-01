@@ -132,7 +132,7 @@ export type DeckStats = {
 
 export type DeckLegality = {
   format: PlayFormat;
-  /** Minimum main-deck size after any base text that lowers it (e.g. Thermal Oscillator's -5). */
+  /** Minimum main-deck size after any base text that changes it (Thermal Oscillator -5, the +10 base). */
   minDeck: number;
   /** True when the format was inferred from the decklist rather than chosen explicitly. */
   autoDetected: boolean;
@@ -165,13 +165,13 @@ export function detectPlayFormat(rows: ResolvedDeckRow[]): PlayFormat {
   return leaderCopies >= 2 ? 'twinSuns' : 'premier';
 }
 
-/** Cards a base's text takes off the minimum deck size ("Your minimum deck size is decreased by 5 cards"). */
-export function deckSizeReduction(rows: ResolvedDeckRow[]): number {
+/** Net change a base's text makes to the minimum deck size ("...decreased by 5 cards" is -5, "...increased by 10 cards" is +10). */
+export function deckSizeAdjustment(rows: ResolvedDeckRow[]): number {
   let total = 0;
   for (const row of rows) {
     if (row.role !== 'base') continue;
-    const match = /minimum deck size is decreased by (\d+)/i.exec(row.text ?? '');
-    if (match) total += Number(match[1]);
+    const match = /minimum deck size is (decreased|increased) by (\d+)/i.exec(row.text ?? '');
+    if (match) total += (match[1].toLowerCase() === 'increased' ? 1 : -1) * Number(match[2]);
   }
   return total;
 }
@@ -212,7 +212,7 @@ export function checkDeckLegality(
   const format = choice === 'auto' ? detectPlayFormat(rows) : choice;
   const rules = FORMAT_RULES[format];
   const stats = deckStats(rows);
-  const minDeck = Math.max(0, rules.minDeck - deckSizeReduction(rows));
+  const minDeck = Math.max(0, rules.minDeck + deckSizeAdjustment(rows));
   const issues: DeckLegalityIssue[] = [];
 
   if (stats.leaderCount !== rules.leaders) {
