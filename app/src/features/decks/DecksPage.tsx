@@ -36,7 +36,7 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
     mode: 'construct' | 'deconstruct';
   } | null>(null);
 
-  const { lookup, setOrder, owned, homes, pullable, quotaOf } = useDeckCollection(
+  const { lookup, setOrder, owned, homes, pullable, quotaOf, prestigePrices } = useDeckCollection(
     sets,
     binderOwnership,
     library,
@@ -124,6 +124,7 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
         owned={owned}
         homes={homes}
         pullable={pullable}
+        prestigePrices={prestigePrices}
         onUpdate={(id, patch) => void deckLibrary.updateDeck(id, patch)}
         onDelete={onDelete}
         onOpenPickList={(deck, mode) => setPickList({ id: deck.id, mode })}
