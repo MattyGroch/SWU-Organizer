@@ -14,6 +14,7 @@ const card = (base: number, name: string): CatalogCard => ({
   printings: [
     { num: `${base}`, variant: 'normal' },
     { num: `${base}H`, variant: 'hyperspace-foil' },
+    { num: `P${base}F`, variant: 'promo-foil', aliases: [`G${base}F`] },
   ],
 });
 const cards = [card(1, 'Cheap'), card(2, 'Dear'), card(3, 'Unpriced')];
@@ -25,6 +26,7 @@ const set = {
     ['1H', 5],
     ['2', 40],
     ['2H', 2],
+    ['P1F', 99],
   ]),
 } as unknown as LoadedSet;
 
@@ -38,7 +40,7 @@ describe('displayCards', () => {
     [
       SET,
       new Map([
-        [1, owned({ normal: 3, 'hyperspace-foil': 1 })],
+        [1, owned({ normal: 3, 'hyperspace-foil': 1, 'promo-foil': 1 })],
         [2, owned({ normal: 1 })],
         [3, owned({ normal: 9 })],
       ]),
@@ -52,6 +54,11 @@ describe('displayCards', () => {
       ['Cheap', 'hyperspace-foil'],
       ['Cheap', 'normal'],
     ]);
+  });
+
+  it('leaves out promos, whose owned number (and so price) is unknown', () => {
+    const out = displayCards([set], ownership, 8);
+    expect(out.some((d) => d.printing.variant === 'promo-foil')).toBe(false);
   });
 
   it('caps the list and skips printings you do not own', () => {

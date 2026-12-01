@@ -242,6 +242,10 @@ export type DisplayCard = {
  * The printings worth showing off: the owned printings with the highest price per copy,
  * most valuable first. A printing appears once however many copies you own, and cards
  * with no price are left out.
+ *
+ * A printing that answers to several numbers (a card's Promos: `P25-95` and `G25-2`) is
+ * left out too. The collection records only that you own "a Promo", not which, and the
+ * price is the first number's alone — which may be a far dearer promo than yours.
  */
 export function displayCards(
   sets: readonly LoadedSet[],
