@@ -171,7 +171,7 @@ export function deckSizeAdjustment(rows: ResolvedDeckRow[]): number {
   for (const row of rows) {
     if (row.role !== 'base') continue;
     const match = /minimum deck size is (decreased|increased) by (\d+)/i.exec(row.text ?? '');
-    if (match) total += (match[1].toLowerCase() === 'increased' ? 1 : -1) * Number(match[2]);
+    if (match) total += (match[1]?.toLowerCase() === 'increased' ? 1 : -1) * Number(match[2]);
   }
   return total;
 }
