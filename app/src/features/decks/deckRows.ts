@@ -14,6 +14,8 @@ function refToRow(
   owned: OwnedLookup,
   /** Precon copies still to be counted; each row takes what it can use. */
   loaned: Map<string, number>,
+  /** Copies sealed in owned precons; each row claims what it still needs. */
+  sealed: Map<string, number>,
 ): DeckRowWithNeed | null {
   const card = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
   if (!card) return null;
@@ -25,6 +27,8 @@ function refToRow(
   const have = inCollection + borrowed;
   const price = Number(card.MarketPrice ?? 0);
   const needed = Math.max(0, ref.count - have);
+  const inPrecon = Math.min(needed, sealed.get(key) ?? 0);
+  sealed.set(key, (sealed.get(key) ?? 0) - inPrecon);
   return {
     role,
     count: ref.count,
@@ -46,6 +50,7 @@ function refToRow(
     needed,
     rowCost: needed * price,
     ...(borrowed > 0 && { borrowed }),
+    ...(inPrecon > 0 && { inPrecon }),
   };
 }
 
@@ -118,6 +123,8 @@ export function contentsToRows(
   contents: DeckContents & { borrowed?: readonly PreconLoan[] },
   lookup: Map<SetKey, DeckLookupSet>,
   owned: OwnedLookup,
+  /** Copies of each card sealed in owned precons, if any: flags a need that a precon could fill. */
+  inPrecons?: ReadonlyMap<string, number>,
 ): DeckRowWithNeed[] {
   const roled: Array<[DeckCardRef, DeckRole]> = [[contents.leader, 'leader']];
   if (contents.secondLeader) roled.push([contents.secondLeader, 'leader']);
@@ -126,9 +133,10 @@ export function contentsToRows(
   for (const ref of contents.sideboard) roled.push([ref, 'sideboard']);
 
   const loaned = loanCounts(contents.borrowed);
+  const sealed = new Map(inPrecons);
   const rows: DeckRowWithNeed[] = [];
   for (const [ref, role] of roled) {
-    const row = refToRow(ref, role, lookup, owned, loaned);
+    const row = refToRow(ref, role, lookup, owned, loaned, sealed);
     if (row) rows.push(row);
   }
   return rows;

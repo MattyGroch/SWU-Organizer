@@ -6,6 +6,7 @@ import type { QuotaOf } from '~/data/spill';
 import type { LoadedSet } from '~/domain/catalog';
 import {
   applyDeckEdit,
+  preconTotals,
   deckStatus,
   editLoanReturns,
   editReturns,
@@ -148,8 +149,8 @@ export function DeckEditor({
   const setList = useMemo(() => [...sets.values()], [sets]);
   const pool = useMemo(() => buildCardPool(setList), [setList]);
   const rows = useMemo(
-    () => contentsToRows(draft.contents, lookup, owned),
-    [draft.contents, lookup, owned],
+    () => contentsToRows(draft.contents, lookup, owned, preconTotals(library, deck.id)),
+    [draft.contents, lookup, owned, library, deck.id],
   );
   const legality = useMemo(
     () => checkDeckLegality(rows, draft.format, pool),

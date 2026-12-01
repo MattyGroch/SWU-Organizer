@@ -175,3 +175,36 @@ describe('cards borrowed from a precon', () => {
     expect(cardsNeeded(deck({ borrowed: [loan] }), none)).toBe(2);
   });
 });
+
+describe('cards sitting in an owned precon', () => {
+  const lookup = new Map([
+    [
+      'SOR',
+      {
+        byNumber: new Map([
+          [1, { Name: 'L' } as Card],
+          [19, { Name: 'B' } as Card],
+          [33, { Name: 'M' } as Card],
+          [40, { Name: 'S' } as Card],
+        ]),
+        baseCards: [],
+      },
+    ],
+  ]);
+  const none = () => 0;
+
+  it('flags only as many missing copies as the precons hold', () => {
+    const rows = contentsToRows(deck({}), lookup, none, new Map([['SOR:33', 2]]));
+    expect(rows.find((r) => r.baseNumber === 33)).toMatchObject({ needed: 3, inPrecon: 2 });
+  });
+
+  it('never flags more than is needed, and leaves still-owned cards alone', () => {
+    const owned = (_s: string, b: number) => (b === 33 ? 3 : 0);
+    const rows = contentsToRows(deck({}), lookup, owned, new Map([['SOR:33', 2]]));
+    expect(rows.find((r) => r.baseNumber === 33)?.inPrecon).toBeUndefined();
+  });
+
+  it('flags nothing without precons', () => {
+    expect(contentsToRows(deck({}), lookup, none).some((r) => r.inPrecon)).toBe(false);
+  });
+});

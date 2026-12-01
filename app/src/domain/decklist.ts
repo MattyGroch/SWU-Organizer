@@ -93,6 +93,8 @@ export type DeckRowWithNeed = ResolvedDeckRow & {
   rowCost: number;
   /** Of `have`, copies borrowed from a precon: in this deck's box, but not in the collection. */
   borrowed?: number;
+  /** Of `needed`, copies sitting in an owned precon: pull them from it, or buy new ones. */
+  inPrecon?: number;
 };
 
 export type DeckSummary = {

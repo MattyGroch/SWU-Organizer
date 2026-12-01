@@ -182,7 +182,16 @@ export function DeckRowsTable({ rows, label, box }: Props) {
                       </span>
                     ) : null}
                   </td>
-                  <td className={`${styles.numeric} ${styles.wideWithBox}`}>{row.needed || ''}</td>
+                  <td className={`${styles.numeric} ${styles.wideWithBox}`}>
+                    {row.needed || ''}
+                    {row.inPrecon ? (
+                      <span
+                        title={`${row.inPrecon} of these ${row.inPrecon === 1 ? 'is' : 'are'} in a precon you own: pull from it, or buy new`}
+                      >
+                        *
+                      </span>
+                    ) : null}
+                  </td>
                   <td className={`${styles.numeric} ${styles.wideOnly}`}>
                     {row.rowCost ? formatUsd(row.rowCost) : ''}
                   </td>
