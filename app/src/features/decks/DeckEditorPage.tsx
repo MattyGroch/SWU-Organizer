@@ -257,7 +257,7 @@ export function DeckEditor({
       <p className={legality.legal ? styles.legal : styles.illegal}>
         {legality.legal ? `Legal for ${rules.label}.` : `Not legal for ${rules.label} yet.`}{' '}
         <span className={styles.counts}>
-          Main {mainCount}/{rules.minDeck} · Side {sideCount}/{rules.maxSideboard}
+          Main {mainCount}/{legality.minDeck} · Side {sideCount}/{rules.maxSideboard}
         </span>
       </p>
       {legality.issues.length > 0 && (

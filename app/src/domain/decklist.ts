@@ -65,6 +65,8 @@ export type ResolvedDeckRow = {
   price: number;
   /** Per-card deck-building override from the card's own text (e.g. Swarming Vulture Droid's 15), when it has one. */
   maxCopies?: number;
+  /** The card's own rules text; deck legality reads a base's deck-size change from it. */
+  text?: string;
   /** True if this row's set was guessed because the same name matched more than one tracked set. */
   ambiguous: boolean;
   ambiguousOtherSets?: SetKey[];
@@ -640,6 +642,7 @@ export function resolveDeckList(
         rarity: resolved.card.Rarity,
         price: Number(resolved.card.MarketPrice ?? 0),
         maxCopies: resolved.card.MaxCopies,
+        text: resolved.card.Text,
         ambiguous,
         ambiguousOtherSets,
       });
