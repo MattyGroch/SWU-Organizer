@@ -340,8 +340,11 @@ function boxColumn(
   };
 }
 
-/** One pill says where the deck stands; the breakdown of what is missing lives in the details. */
-function StatusPill({
+/**
+ * Plain text, not pills: the section header already says built / ready / planned, so only
+ * what it doesn't say is shown. Colour marks the one number that needs action.
+ */
+function StatusText({
   deck,
   status,
   needed,
@@ -354,21 +357,20 @@ function StatusPill({
 }) {
   return (
     <>
-      <MainBadges deck={deck} status={status} needed={needed} />
+      <MainStatus deck={deck} status={status} needed={needed} />
       {sideNeeded > 0 && (
         <span
-          className={styles.badge}
-          data-tone="warning"
+          className={styles.statusPart}
           title="Sideboard cards you don't own yet. The deck can be built without them."
         >
-          Sideboard: need {sideNeeded}
+          sideboard: need {sideNeeded}
         </span>
       )}
     </>
   );
 }
 
-function MainBadges({
+function MainStatus({
   deck,
   status,
   needed,
@@ -379,23 +381,25 @@ function MainBadges({
 }) {
   switch (status.state) {
     case 'unbuilt':
-      return (
-        <span className={styles.badge} data-tone={needed > 0 ? 'warning' : 'success'}>
-          {needed > 0 ? `Need ${needed} to buy` : 'All owned'}
+      // "All owned" is what the Ready to build section already says.
+      return needed > 0 ? (
+        <span className={styles.statusPart} data-tone="warning">
+          need {needed} to buy
         </span>
-      );
+      ) : null;
     case 'complete':
-      return (
-        <span className={styles.badge} data-tone="success">
-          {deck.precon ? 'Complete' : 'Built'}
+      // Precons have no status sections, so they keep their label.
+      return deck.precon ? (
+        <span className={styles.statusPart} data-tone="success">
+          complete
         </span>
-      );
+      ) : null;
     case 'partial': {
       const total =
         status.missingOwned + status.missingInBulk + status.missingInPrecon + status.missingUnowned;
       return (
         <span
-          className={styles.badge}
+          className={styles.statusPart}
           data-tone={status.missingUnowned > 0 ? 'danger' : 'warning'}
           title="Open the deck to see where the missing cards are."
         >
@@ -708,19 +712,21 @@ function SavedDeckItem({
             <span className={styles.chevron} aria-hidden="true">
               {expanded ? '▾' : '▸'}
             </span>
-            <AspectIcons className={styles.aspects} aspects={deckAspects(deck, lookup)} />
+            <span className={styles.aspectSlot}>
+              <AspectIcons aspects={deckAspects(deck, lookup)} />
+            </span>
             {deck.name}
           </button>
         )}
 
-        <span className={styles.badges}>
-          <span className={styles.badge}>{formatLabel(deck)}</span>
-          <StatusPill deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />
+        <span className={styles.format}>{formatLabel(deck)}</span>
+
+        <span className={styles.status}>
+          <StatusText deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />
           {upgrades.length > 0 && (
             <button
               type="button"
-              className={styles.badgeButton}
-              data-tone="info"
+              className={styles.statusLink}
               aria-expanded={expanded}
               aria-controls={panelId}
               title="Your binder holds flashier printings of cards in this deck. Open the deck to see them."
@@ -728,7 +734,7 @@ function SavedDeckItem({
                 if (!expanded) onToggle();
               }}
             >
-              Bling potential · {upgradeCount(upgrades)}
+              bling potential · {upgradeCount(upgrades)}
             </button>
           )}
         </span>
@@ -746,7 +752,7 @@ function SavedDeckItem({
           {status.state === 'complete' && !deck.precon && (
             <button
               type="button"
-              className={styles.primary}
+              className={styles.action}
               onClick={() => onOpenPickList('deconstruct')}
             >
               Deconstruct
