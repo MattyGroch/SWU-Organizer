@@ -16,11 +16,14 @@ function refToRow(
   loaned: Map<string, number>,
   /** Copies sealed in owned precons; each row claims what it still needs. */
   sealed: Map<string, number>,
+  /** Collection copies already counted for earlier rows: a card listed twice shares its copies. */
+  claimed: Map<string, number>,
 ): DeckRowWithNeed | null {
   const card = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
   if (!card) return null;
   const key = cardKey(ref.setKey, ref.baseNumber);
-  const inCollection = owned(ref.setKey, ref.baseNumber);
+  const inCollection = Math.max(0, owned(ref.setKey, ref.baseNumber) - (claimed.get(key) ?? 0));
+  claimed.set(key, (claimed.get(key) ?? 0) + Math.min(ref.count, inCollection));
   // A copy borrowed from a precon is in this deck's box, though it is not in the collection.
   const borrowed = Math.min(loaned.get(key) ?? 0, Math.max(0, ref.count - inCollection));
   loaned.set(key, (loaned.get(key) ?? 0) - borrowed);
@@ -135,9 +138,10 @@ export function contentsToRows(
 
   const loaned = loanCounts(contents.borrowed);
   const sealed = new Map(inPrecons);
+  const claimed = new Map<string, number>();
   const rows: DeckRowWithNeed[] = [];
   for (const [ref, role] of roled) {
-    const row = refToRow(ref, role, lookup, owned, loaned, sealed);
+    const row = refToRow(ref, role, lookup, owned, loaned, sealed, claimed);
     if (row) rows.push(row);
   }
   return rows;

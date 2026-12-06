@@ -208,3 +208,31 @@ describe('cards sitting in an owned precon', () => {
     expect(contentsToRows(deck({}), lookup, none).some((r) => r.inPrecon)).toBe(false);
   });
 });
+
+describe('a card listed in both main deck and sideboard', () => {
+  const lookup = new Map([
+    [
+      'SOR',
+      {
+        byNumber: new Map([
+          [1, { Name: 'L' } as Card],
+          [19, { Name: 'B' } as Card],
+          [33, { Name: 'M' } as Card],
+        ]),
+        baseCards: [],
+      },
+    ],
+  ]);
+
+  it('shares the owned copies, main deck first, so the rows agree with the header', () => {
+    // Own two copies of #33, but the main deck uses 2 and the sideboard wants a third.
+    const d = deck({ mainDeck: [ref(33, 2)], sideboard: [ref(33, 1)] });
+    const owned = (_s: string, b: number) => (b === 33 ? 2 : 1);
+    const rows = contentsToRows(d, lookup, owned).filter((r) => r.baseNumber === 33);
+    expect(rows.map((r) => [r.role, r.have, r.needed])).toEqual([
+      ['deck', 2, 0],
+      ['sideboard', 0, 1],
+    ]);
+    expect(sideboardNeeded(d, owned)).toBe(1);
+  });
+});
