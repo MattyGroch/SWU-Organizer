@@ -82,7 +82,7 @@
 @media (min-width: 760px) {
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 17rem) 11rem;
+    grid-template-columns: minmax(0, 1fr) 9.5rem minmax(0, 17rem) 11rem;
     gap: var(--space-3);
   }
 
