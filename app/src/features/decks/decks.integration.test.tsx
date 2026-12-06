@@ -97,6 +97,10 @@ const deckItem = (name = 'Krennic Troopers') => {
 const expectDeckText = (text: string | RegExp, name?: string) =>
   waitFor(() => expect(within(deckItem(name)).getByText(text)).toBeInTheDocument());
 
+/** Waits until the deck sits under the given status section (its heading carries the status). */
+const expectDeckGroup = (group: string, name?: string) =>
+  waitFor(() => expect(deckItem(name).closest(`[data-group="${group}"]`)).not.toBeNull());
+
 /** Opens a deck row's ⋯ menu so its items can be reached. */
 async function openMenu(user: ReturnType<typeof userEvent.setup>, scope: HTMLElement) {
   await user.click(within(scope).getByLabelText(/More actions for/));
@@ -157,7 +161,7 @@ describe('decks tab, end to end', () => {
     const item = within(myDecks()).getByRole('listitem');
     expect(within(item).getByRole('button', { name: /Krennic Troopers/ })).toBeInTheDocument();
     // 3 Death Troopers wanted, 1 owned.
-    expect(within(item).getByText('Need 2 to buy')).toBeInTheDocument();
+    expect(within(item).getByText('need 2 to buy')).toBeInTheDocument();
     expect(within(item).getByText('Premier')).toBeInTheDocument();
     // Saving closes the Import popup.
     expect(screen.queryByRole('dialog', { name: 'Import a decklist' })).not.toBeInTheDocument();
@@ -188,7 +192,7 @@ describe('decks tab, end to end', () => {
         variants: { normal: 3 },
       });
     });
-    await expectDeckText('Built');
+    await expectDeckGroup('built');
 
     await user.click(within(myDecks()).getByRole('button', { name: 'Deconstruct' }));
     const putBack = screen.getByRole('dialog', { name: /Deconstruct: Krennic Troopers/ });
@@ -287,7 +291,7 @@ describe('decks tab, end to end', () => {
     await user.click(within(myDecks()).getByRole('button', { name: 'Construct' }));
     const build = screen.getByRole('dialog', { name: /Construct: Krennic Troopers/ });
     await user.click(within(build).getByRole('button', { name: 'Mark as built' }));
-    await expectDeckText('Built');
+    await expectDeckGroup('built');
 
     await openMenu(user, myDecks());
     await user.click(within(myDecks()).getByRole('link', { name: 'Edit' }));
@@ -310,7 +314,7 @@ describe('decks tab, end to end', () => {
         variants: { normal: 2 },
       });
     });
-    await expectDeckText('Built');
+    await expectDeckGroup('built');
   });
 
   it('builds with cards missing, telling owned-elsewhere from not owned', async () => {
@@ -403,7 +407,7 @@ describe('decks tab, end to end', () => {
     });
     // The deck that lost its cards is under Needs attention; the one it took from stays built.
     await expectDeckText(/^\d+ missing$/, 'Other deck');
-    await expectDeckText('Built', 'Krennic Troopers');
+    await expectDeckGroup('built', 'Krennic Troopers');
   });
 
   it('moves single cards between the box and the binder', async () => {
@@ -417,7 +421,7 @@ describe('decks tab, end to end', () => {
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark as built' }),
     );
-    await expectDeckText('Built');
+    await expectDeckGroup('built');
 
     await user.click(within(myDecks()).getByRole('button', { name: /Krennic Troopers/ }));
     await user.click(
@@ -428,7 +432,7 @@ describe('decks tab, end to end', () => {
     await user.click(
       within(myDecks()).getByRole('button', { name: /Put one Death Trooper from the binder/ }),
     );
-    await expectDeckText('Built');
+    await expectDeckGroup('built');
   });
 
   it('flags cards you do not own at all', async () => {
@@ -490,7 +494,7 @@ describe('decks tab, end to end', () => {
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark as built' }),
     );
-    await expectDeckText('Built');
+    await expectDeckGroup('built');
     await openMenu(user, deckItem());
     expect(
       within(myDecks()).queryByRole('button', { name: 'Copy missing' }),
@@ -653,7 +657,7 @@ describe('deck upgrades from the binder', () => {
     await user.click(within(myDecks()).getByRole('button', { name: 'Construct' }));
     const dialog = screen.getByRole('dialog', { name: /Construct: Krennic Troopers/ });
     await user.click(within(dialog).getByRole('button', { name: 'Mark as built' }));
-    await expectDeckText('Built');
+    await expectDeckGroup('built');
   }
 
   it('flags a better printing scanned into the binder, and lists it without changing the deck', async () => {
@@ -663,7 +667,7 @@ describe('deck upgrades from the binder', () => {
 
     // The three Normals are in the deck; a Hyperspace lands in the binder.
     await ownTrooper('hyperspace', '299');
-    const badge = await within(myDecks()).findByRole('button', { name: /Bling potential · 1/ });
+    const badge = await within(myDecks()).findByRole('button', { name: /bling potential · 1/i });
 
     await user.click(badge);
     const list = within(myDecks()).getByRole('region', { name: 'Bling potential in your binder' });
@@ -694,7 +698,7 @@ describe('deck upgrades from the binder', () => {
     await pasteAndSave(user);
 
     // Saved but not built: its copies are still in the binder, nothing to swap.
-    expect(within(myDecks()).getByText('All owned')).toBeInTheDocument();
+    expect(deckItem().closest('[data-group="ready"]')).not.toBeNull();
     expect(within(myDecks()).queryByText(/bling potential/i)).not.toBeInTheDocument();
   });
 
@@ -702,7 +706,9 @@ describe('deck upgrades from the binder', () => {
     const user = userEvent.setup();
     await buildDeck(user);
     await ownTrooper('hyperspace', '299');
-    await user.click(await within(myDecks()).findByRole('button', { name: /Bling potential · 1/ }));
+    await user.click(
+      await within(myDecks()).findByRole('button', { name: /bling potential · 1/i }),
+    );
 
     await user.click(
       within(myDecks()).getByRole('button', {
@@ -750,7 +756,9 @@ describe('deck upgrades from the binder', () => {
     const user = userEvent.setup();
     await buildDeck(user);
     await ownTrooper('hyperspace', '299', 2);
-    await user.click(await within(myDecks()).findByRole('button', { name: /Bling potential · 2/ }));
+    await user.click(
+      await within(myDecks()).findByRole('button', { name: /bling potential · 2/i }),
+    );
 
     await user.click(
       within(myDecks()).getByRole('button', { name: 'Swap all bling into Krennic Troopers' }),
@@ -790,7 +798,9 @@ describe('deck upgrades from the binder', () => {
     const user = userEvent.setup();
     await buildDeck(user);
     await ownTrooper('hyperspace', '299');
-    await user.click(await within(myDecks()).findByRole('button', { name: /Bling potential · 1/ }));
+    await user.click(
+      await within(myDecks()).findByRole('button', { name: /bling potential · 1/i }),
+    );
     await user.click(
       within(myDecks()).getByRole('button', {
         name: 'Swap Hyperspace Death Trooper into Krennic Troopers',
