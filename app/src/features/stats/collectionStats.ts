@@ -1,4 +1,5 @@
 import {
+  printingNumbers,
   VARIANTS,
   type CatalogCard,
   type LoadedSet,
@@ -6,6 +7,7 @@ import {
   type VariantSlug,
 } from '~/domain/catalog';
 import { cardValue, ownedFor, type OwnedCounts, type VariantCounts } from '~/domain/ownership';
+import { promoArtKey, type PromoArtChoices } from '~/data/binderSettings';
 import type { DeckCardRef } from '~/domain/deckContents';
 import type { PreconCatalogEntry } from '~/domain/precons';
 import type { SetKey } from '~/domain/types';
@@ -236,17 +238,24 @@ export type DisplayCard = {
   price: number;
   /** Copies of this printing owned. */
   copies: number;
+  /** For a multi-event promo, the promo number that was priced: the one you chose. */
+  promoNum?: string;
 };
 
 /**
  * The printings worth showing off: the owned printings with the highest price per copy,
  * most valuable first. A printing appears once however many copies you own, and cards
  * with no price are left out.
+ *
+ * A promo given out at several events is one printing whose numbers can price very
+ * differently, and which one you own isn't recorded. The promo picked for its binder pocket
+ * stands in for it; with none picked it is left out rather than ranked at the wrong price.
  */
 export function displayCards(
   sets: readonly LoadedSet[],
   ownership: ReadonlyMap<SetKey, ReadonlyMap<number, OwnedCounts>>,
   limit: number,
+  promoArt: PromoArtChoices = {},
 ): DisplayCard[] {
   const out: DisplayCard[] = [];
   for (const set of sets) {
@@ -257,9 +266,27 @@ export function displayCards(
       if (counts.total <= 0) continue;
       for (const printing of card.printings) {
         const copies = counts.byVariant[printing.variant] ?? 0;
-        const price = set.prices.get(printing.num) ?? 0;
-        if (copies > 0 && price > 0)
-          out.push({ setKey: set.setKey, card, printing, price, copies });
+        if (copies <= 0) continue;
+        let num = printing.num;
+        let promoNum: string | undefined;
+        if (printing.aliases?.length) {
+          // The foil twin is numbered like the plain promo with an F: P25-95 → P25-95F.
+          const chosen = promoArt[promoArtKey(set.setKey, card.base)];
+          const wanted = chosen && printing.variant === 'promo-foil' ? `${chosen}F` : chosen;
+          if (!wanted || !printingNumbers(printing).includes(wanted)) continue;
+          num = wanted;
+          promoNum = chosen;
+        }
+        const price = set.prices.get(num) ?? 0;
+        if (price > 0)
+          out.push({
+            setKey: set.setKey,
+            card,
+            printing,
+            price,
+            copies,
+            ...(promoNum && { promoNum }),
+          });
       }
     }
   }

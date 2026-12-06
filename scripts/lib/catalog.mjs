@@ -422,8 +422,28 @@ export function keepPromoNumbers(catalog, previous) {
   }
 }
 
+/**
+ * Prices for an event promo set, kept to the numbers a catalog holds. A promo printing
+ * answers to its own number and its aliases (`P25-95` and `G25-2`), and each can be worth
+ * something different, so the aliases are kept too.
+ */
+export function eventPriceTable(rawCards, eventSet, catalogCards, sharedFoil) {
+  const held = new Set();
+  for (const card of catalogCards) {
+    for (const p of card.printings) {
+      held.add(p.num);
+      for (const alias of p.aliases ?? []) held.add(alias);
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(buildPriceTable(rawCards, eventSet, sharedFoil)).filter(([num]) =>
+      held.has(num),
+    ),
+  );
+}
+
 /** `{ "059": 0.05, "059F": 0.10 }` — keyed by string printing number, not base number. */
-export function buildPriceTable(rawCards, promoSet) {
+export function buildPriceTable(rawCards, promoSet, sharedFoil) {
   const prices = {};
   for (const raw of rawCards) {
     if (isToken(raw)) continue;
@@ -438,11 +458,29 @@ export function buildPriceTable(rawCards, promoSet) {
     for (const raw of rawCards) {
       if (isToken(raw) || /foil|showcase/i.test(String(raw.VariantType ?? ''))) continue;
       const twin = foilTwinNumber(promoNumber(promoSet, raw.Number));
-      const foil = foilPrice(raw);
+      const foil = foilPrice(raw, sharedFoil);
       if (foil && !(twin in prices)) prices[twin] = foil;
     }
   }
   return prices;
+}
+
+const foilKey = (raw) => `${raw.Name}|${raw.Subtitle ?? ''}|${Number(raw.FoilPrice)}`;
+
+/**
+ * The foil prices that more than one event row of the same card carries: `rowsBySet` maps
+ * each event promo set to its upstream rows. Such a price may belong to only one of them.
+ */
+export function sharedFoilPrices(rowsBySet) {
+  const owners = new Map();
+  for (const [set, rows] of rowsBySet) {
+    for (const raw of rows) {
+      if (isToken(raw) || !(Number(raw.FoilPrice) > 0)) continue;
+      const key = foilKey(raw);
+      owners.set(key, (owners.get(key) ?? new Set()).add(`${set}-${raw.Number}`));
+    }
+  }
+  return new Set([...owners].filter(([, rows]) => rows.size > 1).map(([key]) => key));
 }
 
 /**
@@ -450,9 +488,18 @@ export function buildPriceTable(rawCards, promoSet) {
  * `LowPrice`) has its foil market price in `MarketPrice`; otherwise the foil low is the
  * best there is.
  */
-function foilPrice(raw) {
+function foilPrice(raw, sharedFoil) {
   const num = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0);
-  if (num(raw.FoilPrice)) return num(raw.FoilPrice);
+  if (num(raw.FoilPrice)) {
+    // Upstream sometimes gives one card's foil price to its rows from several events (a
+    // Gift Box Sidious carrying the tournament Sidious's $65 beside its own $0.19 low).
+    // When that shared price is far above the row's own foil low, the row's own low wins.
+    const shared = sharedFoil?.has(foilKey(raw));
+    if (shared && num(raw.LowFoilPrice) && num(raw.FoilPrice) >= 3 * num(raw.LowFoilPrice)) {
+      return num(raw.LowFoilPrice);
+    }
+    return num(raw.FoilPrice);
+  }
   if (!num(raw.LowFoilPrice)) return undefined;
   return !num(raw.LowPrice) && num(raw.MarketPrice) ? num(raw.MarketPrice) : num(raw.LowFoilPrice);
 }

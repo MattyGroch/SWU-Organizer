@@ -12,6 +12,7 @@ import type { SetKey } from '~/domain/types';
 import { buildCardRows, EMPTY_FILTERS } from '~/features/binder/cardRows';
 import type { PreconCatalogEntry } from '~/domain/precons';
 import { useDeckLibrary } from '~/features/decks/useDeckLibrary';
+import { usePromoArt } from '~/data/binderSettings';
 import { useAllOwned } from '~/features/binder/useOwnership';
 import { CollectionProgress } from '~/features/binder/CollectionProgress';
 import { setAccent } from '~/features/binder/setAccent';
@@ -102,7 +103,11 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
   }, [entries, hidden, allSets]);
 
   const highlights = useMemo(() => collectionHighlights(allSets, ownership), [allSets, ownership]);
-  const display = useMemo(() => displayCards(allSets, ownership, 8), [allSets, ownership]);
+  const promoArt = usePromoArt();
+  const display = useMemo(
+    () => displayCards(allSets, ownership, 8, promoArt),
+    [allSets, ownership, promoArt],
+  );
   const completions = useMemo(() => setCompletions(shownSets, ownership), [shownSets, ownership]);
   const allTotals = useMemo(() => sumCompletions(completions), [completions]);
   const { chase } = highlights;
