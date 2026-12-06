@@ -1,10 +1,21 @@
 # Type checks, lint and tests for every part of the repo, on pull requests and on main.
 name: Checks
 
+# Changes that only touch docs or licence files can't affect the build, so they skip every job.
 on:
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - LICENSE
+      - NOTICE
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - LICENSE
+      - NOTICE
   workflow_dispatch: {}
 
 concurrency:
