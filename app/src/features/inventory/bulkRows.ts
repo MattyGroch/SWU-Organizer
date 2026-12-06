@@ -1,4 +1,4 @@
-import { VARIANTS, variantLabel, type LoadedSet } from '~/domain/catalog';
+import { VARIANTS, variantLabel, type LoadedSet, type VariantSlug } from '~/domain/catalog';
 import type { OwnedPrinting } from '~/data/db';
 import { cardKey, heldByHome, parseCardKey } from '~/domain/deckBuild';
 import type { DeckLibrary } from '~/domain/decks';
@@ -24,6 +24,10 @@ export type BulkRow = {
   boxCount: number;
   /** Bulk-box copies out in built decks; they come back to the box. */
   inDecks: number;
+  /** Market value of the copies in the box, each printing at its own price. */
+  value: number;
+  /** Copies in the box with no price (a promo alternate, a card the feed lacks): not in `value`. */
+  unpriced: number;
 };
 
 /**
@@ -50,7 +54,9 @@ export function buildBulkRows(
     const { setKey, baseNumber: base } = parseCardKey(key);
     const out = (held.get(key) ?? NO_HOMES).bulk;
     const inBox = subtractVariants(bulk, out);
-    const card = sets.get(setKey)?.cardsByBase.get(base);
+    const set = sets.get(setKey);
+    const card = set?.cardsByBase.get(base);
+    const { value, unpriced } = boxValue(inBox, set?.printingsByBase.get(base), set?.prices);
     rows.push({
       setKey,
       base,
@@ -62,10 +68,47 @@ export function buildBulkRows(
       inBox,
       boxCount: sumVariants(inBox),
       inDecks: Math.min(sumVariants(out), sumVariants(bulk)),
+      value,
+      unpriced,
     });
   }
 
   return rows.sort(compareBulkRows(setOrder));
+}
+
+/**
+ * What the copies in the box are worth: each printing at its own price. Copies of a printing
+ * the price feed doesn't list are counted apart, not as $0, so a total never hides them.
+ */
+export function boxValue(
+  inBox: VariantCounts,
+  printings: readonly { num: string; variant: VariantSlug }[] | undefined,
+  prices: ReadonlyMap<string, number> | undefined,
+): { value: number; unpriced: number } {
+  let value = 0;
+  let unpriced = 0;
+  for (const variant of VARIANTS) {
+    const count = inBox[variant] ?? 0;
+    if (count <= 0) continue;
+    const num = printings?.find((p) => p.variant === variant)?.num;
+    const price = num === undefined ? undefined : prices?.get(num);
+    if (price === undefined) unpriced += count;
+    else value += count * price;
+  }
+  return { value, unpriced };
+}
+
+/** The money in a set of rows, and how many copies in them have no price. */
+export function totalValue(rows: readonly BulkRow[]): { value: number; unpriced: number } {
+  return rows.reduce(
+    (sum, row) => ({ value: sum.value + row.value, unpriced: sum.unpriced + row.unpriced }),
+    { value: 0, unpriced: 0 },
+  );
+}
+
+/** Rows ordered by what they're worth, dearest first; ties keep their order. */
+export function sortByValue(rows: readonly BulkRow[]): BulkRow[] {
+  return [...rows].sort((a, b) => b.value - a.value);
 }
 
 /** Vigilance / Command / Aggression / Cunning; Heroism and Villainy are affiliations. */

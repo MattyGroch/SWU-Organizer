@@ -9,6 +9,7 @@ import { EMPTY_FILTERS, hasActiveFilters, type Filters } from '~/features/binder
 import { FilterBar } from '~/features/binder/FilterBar';
 import { RarityBadge } from '~/features/binder/RarityBadge';
 import { useDeckLibrary } from '~/features/decks/useDeckLibrary';
+import { formatUsd } from '~/ui/format';
 import { Loader } from '~/ui/Loader';
 
 import styles from './BulkPage.module.css';
@@ -17,6 +18,8 @@ import {
   buildBulkRows,
   groupBulkRows,
   printingsLabel,
+  sortByValue,
+  totalValue,
   type BulkRow,
   type BulkSectionKey,
 } from './bulkRows';
@@ -72,8 +75,17 @@ export function BulkPage({ entries, sets }: Props) {
     () => (owned ? buildBulkRows(owned, library, sets, setOrder) : []),
     [owned, library, sets, setOrder],
   );
-  const rows = filterBulkRows(all, { setKey: setFilter, query, chips });
+  const [byValue, setByValue] = useState(false);
+  const [minText, setMinText] = useState('');
+  const minValue = Math.max(0, Number(minText) || 0);
+  const filtered = filterBulkRows(all, { setKey: setFilter, query, chips, minValue });
+  const rows = byValue ? sortByValue(filtered) : filtered;
   const copies = rows.reduce((sum, row) => sum + row.boxCount, 0);
+  const worth = totalValue(rows);
+  // The offload question is about the cards worth trading for, so they get their own total.
+  const rareWorth = totalValue(
+    rows.filter((row) => row.rarity === 'Rare' || row.rarity === 'Legendary'),
+  );
   const sections = groupBulkRows(rows);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggle = (key: BulkSectionKey) => {
@@ -113,6 +125,27 @@ export function BulkPage({ entries, sets }: Props) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
+        <label className={styles.minValue}>
+          <span className="visually-hidden">Only cards worth at least</span>
+          <span aria-hidden="true">≥ $</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            value={minText}
+            placeholder="Min"
+            onChange={(event) => setMinText(event.target.value)}
+          />
+        </label>
+        <label className={styles.sortToggle}>
+          <input
+            type="checkbox"
+            checked={byValue}
+            onChange={(event) => setByValue(event.target.checked)}
+          />
+          Dearest first
+        </label>
       </div>
 
       <FilterBar filters={chips} onChange={setChips} omit={['status', 'name']} />
@@ -123,7 +156,21 @@ export function BulkPage({ entries, sets }: Props) {
         <p className={styles.summary} role="status">
           {`${copies} ${copies === 1 ? 'copy' : 'copies'} of ${rows.length} ${
             rows.length === 1 ? 'card' : 'cards'
-          } in the bulk box${setFilter || query || hasActiveFilters(chips) ? ' match' : ''}.`}
+          } in the bulk box${setFilter || query || minValue || hasActiveFilters(chips) ? ' match' : ''}.`}
+          {rows.length > 0 && (
+            <>
+              {' '}
+              Worth about {formatUsd(worth.value)}
+              {rareWorth.value > 0 && <>, {formatUsd(rareWorth.value)} of it Rare or Legendary</>}
+              {worth.unpriced > 0 && (
+                <>
+                  {' '}
+                  ({worth.unpriced} {worth.unpriced === 1 ? 'copy has' : 'copies have'} no price)
+                </>
+              )}
+              .
+            </>
+          )}
         </p>
       )}
 
@@ -163,6 +210,13 @@ export function BulkPage({ entries, sets }: Props) {
                 <th scope="col" className={styles.decks} title="Bulk-box copies out in built decks">
                   In decks
                 </th>
+                <th
+                  scope="col"
+                  className={styles.value}
+                  title="Market price of the copies in the box"
+                >
+                  Value
+                </th>
               </tr>
             </thead>
             {sections.map((section) => {
@@ -171,7 +225,7 @@ export function BulkPage({ entries, sets }: Props) {
               return (
                 <tbody key={section.key}>
                   <tr className={styles.sectionRow}>
-                    <th scope="rowgroup" colSpan={readOnly ? 6 : 7}>
+                    <th scope="rowgroup" colSpan={readOnly ? 7 : 8}>
                       <div className={styles.sectionHead}>
                         {!readOnly && (
                           <SelectBox
@@ -191,7 +245,8 @@ export function BulkPage({ entries, sets }: Props) {
                           {section.label}
                           <span className={styles.sectionCount}>
                             {section.rows.length} {section.rows.length === 1 ? 'card' : 'cards'} ·{' '}
-                            {sectionCopies} {sectionCopies === 1 ? 'copy' : 'copies'}
+                            {sectionCopies} {sectionCopies === 1 ? 'copy' : 'copies'} ·{' '}
+                            {formatUsd(totalValue(section.rows).value)}
                           </span>
                         </button>
                       </div>
@@ -264,6 +319,12 @@ export function BulkPage({ entries, sets }: Props) {
                           </div>
                         </td>
                         <td className={styles.decks}>{row.inDecks || ''}</td>
+                        <td className={styles.value}>
+                          {row.unpriced >= row.boxCount ? '—' : formatUsd(row.value)}
+                          {row.unpriced > 0 && row.unpriced < row.boxCount && (
+                            <span className={styles.printings}>{row.unpriced} unpriced</span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                 </tbody>

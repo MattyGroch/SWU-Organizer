@@ -198,6 +198,30 @@
   color: var(--color-danger-fg);
 }
 
+.minValue {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--color-text-subtle);
+}
+
+.minValue input {
+  width: 6ch;
+}
+
+.sortToggle {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .decks {
   width: 96px;
   text-align: right;

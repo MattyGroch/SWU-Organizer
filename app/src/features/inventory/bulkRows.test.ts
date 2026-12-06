@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareBulkRows, groupBulkRows, type BulkRow } from './bulkRows';
+import {
+  boxValue,
+  compareBulkRows,
+  groupBulkRows,
+  sortByValue,
+  totalValue,
+  type BulkRow,
+} from './bulkRows';
 
 function row(setKey: string, base: number, type: string, rarity: string, aspects: string[] = []) {
   return {
@@ -13,6 +20,8 @@ function row(setKey: string, base: number, type: string, rarity: string, aspects
     inBox: { normal: 1 },
     boxCount: 1,
     inDecks: 0,
+    value: 0,
+    unpriced: 0,
   } satisfies BulkRow;
 }
 
@@ -113,5 +122,49 @@ describe('groupBulkRows', () => {
       ['Legendary', ['SOR#50']],
       ['Common & Uncommon', ['SOR#20', 'SOR#30']],
     ]);
+  });
+});
+
+describe('boxValue', () => {
+  const printings = [
+    { num: '10', variant: 'normal' as const },
+    { num: '310', variant: 'hyperspace' as const },
+  ];
+
+  it('prices each printing at its own price', () => {
+    const prices = new Map([
+      ['10', 0.5],
+      ['310', 4],
+    ]);
+    expect(boxValue({ normal: 2, hyperspace: 1 }, printings, prices)).toEqual({
+      value: 5,
+      unpriced: 0,
+    });
+  });
+
+  it('counts unpriced copies apart instead of as $0', () => {
+    const prices = new Map([['10', 0.5]]);
+    expect(boxValue({ normal: 2, hyperspace: 3 }, printings, prices)).toEqual({
+      value: 1,
+      unpriced: 3,
+    });
+    expect(boxValue({ normal: 1 }, printings, undefined)).toEqual({ value: 0, unpriced: 1 });
+    expect(boxValue({ foil: 1 }, printings, prices)).toEqual({ value: 0, unpriced: 1 });
+  });
+});
+
+describe('totalValue and sortByValue', () => {
+  const rows = [
+    { ...row('SOR', 1, 'Unit', 'Rare'), value: 2, unpriced: 1 },
+    { ...row('SOR', 2, 'Unit', 'Rare'), value: 10, unpriced: 0 },
+    { ...row('SOR', 3, 'Unit', 'Rare'), value: 2, unpriced: 0 },
+  ];
+
+  it('sums value and unpriced copies', () => {
+    expect(totalValue(rows)).toEqual({ value: 14, unpriced: 1 });
+  });
+
+  it('puts the dearest first and keeps ties in order', () => {
+    expect(sortByValue(rows).map(label)).toEqual(['SOR#2', 'SOR#1', 'SOR#3']);
   });
 });

@@ -15,7 +15,17 @@ import {
 
 function row(setKey: string, base: number, inBox: BulkRow['inBox'], inDecks = 0): BulkRow {
   const boxCount = Object.values(inBox).reduce((sum, n) => sum + (n ?? 0), 0);
-  return { setKey, base, name: `${setKey} ${base}`, aspects: [], inBox, boxCount, inDecks };
+  return {
+    setKey,
+    base,
+    name: `${setKey} ${base}`,
+    aspects: [],
+    inBox,
+    boxCount,
+    inDecks,
+    value: 0,
+    unpriced: 0,
+  };
 }
 
 const a = row('SOR', 1, { normal: 2 });
