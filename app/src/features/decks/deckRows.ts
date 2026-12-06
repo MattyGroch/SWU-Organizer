@@ -190,39 +190,30 @@ function poolFor(lookup: Map<SetKey, DeckLookupSet>): CardPool {
   return pool;
 }
 
-/** True when a Premier deck holds a card with no printing left in a legal set. */
-export function rotatedOutOfPremier(
+/**
+ * True when the deck holds a card that is not legal in its own saved format: today, a Premier deck
+ * with a card that has rotated out. Nothing is reclassified or saved; the deck keeps its format
+ * and is only flagged, so it matches what the editor reports.
+ */
+export function hasNonLegalCards(
   deck: DeckContents & { format?: PlayFormat },
   lookup: Map<SetKey, DeckLookupSet>,
-  today: Date = new Date(),
+  today?: Date,
 ): boolean {
-  if (deckFormat(deck) !== 'premier') return false;
+  const format = deckFormat(deck);
   const pool = poolFor(lookup);
   return allCardRefs(deck).some((ref) => {
     const card = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
     return (
       card !== undefined &&
       !isLegalIn(
-        'premier',
+        format,
         { name: card.Name, subtitle: card.Subtitle, setKey: ref.setKey },
         pool,
         today,
       )
     );
   });
-}
-
-/**
- * The format a deck plays as today: its saved format, except a Premier deck that rotation has
- * made illegal reads as Eternal. Derived on every read — nothing is saved, so a deck whose
- * rotation is later undone, or whose cards are swapped, goes back to Premier on its own.
- */
-export function effectiveFormat(
-  deck: DeckContents & { format?: PlayFormat },
-  lookup: Map<SetKey, DeckLookupSet>,
-  today?: Date,
-): PlayFormat {
-  return rotatedOutOfPremier(deck, lookup, today) ? 'eternal' : deckFormat(deck);
 }
 
 export function formatLabel(deck: DeckContents & { format?: PlayFormat }): string {

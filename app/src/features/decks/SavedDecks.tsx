@@ -42,7 +42,7 @@ import {
   contentsToRows,
   deckAspects,
   formatLabel,
-  rotatedOutOfPremier,
+  hasNonLegalCards,
   type OwnedLookup,
 } from './deckRows';
 import styles from './SavedDecks.module.css';
@@ -728,16 +728,19 @@ function SavedDeckItem({
           </button>
         )}
 
-        {rotatedOutOfPremier(deck, lookup) ? (
-          <span
-            className={styles.format}
-            title="Some of this deck's cards have rotated out of Premier, so it plays as Eternal."
-          >
-            Eternal (rotated)
-          </span>
-        ) : (
-          <span className={styles.format}>{formatLabel(deck)}</span>
-        )}
+        <span className={styles.format}>
+          {formatLabel(deck)}
+          {!deck.precon && hasNonLegalCards(deck, lookup) && (
+            <span
+              className={styles.nonLegal}
+              role="img"
+              aria-label="Contains non-legal cards"
+              title="Contains non-legal cards"
+            >
+              {' ⚠'}
+            </span>
+          )}
+        </span>
 
         <span className={styles.status}>
           <StatusText deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />

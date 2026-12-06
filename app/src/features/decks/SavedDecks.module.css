@@ -82,7 +82,7 @@
 @media (min-width: 760px) {
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 9.5rem minmax(0, 17rem) 11rem;
+    grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 17rem) 11rem;
     gap: var(--space-3);
   }
 
@@ -95,6 +95,11 @@
   color: var(--color-text-subtle);
   font-size: var(--font-size-sm);
   white-space: nowrap;
+}
+
+.nonLegal {
+  color: var(--color-warning-fg);
+  cursor: help;
 }
 
 .status {

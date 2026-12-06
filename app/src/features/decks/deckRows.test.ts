@@ -9,9 +9,8 @@ import {
   cardsNeeded,
   contentsToRows,
   deckAspects,
-  effectiveFormat,
   formatLabel,
-  rotatedOutOfPremier,
+  hasNonLegalCards,
   orderDeckRows,
   sideboardNeeded,
 } from './deckRows';
@@ -239,7 +238,7 @@ describe('a card listed in both main deck and sideboard', () => {
   });
 });
 
-describe('effectiveFormat', () => {
+describe('hasNonLegalCards', () => {
   const card = (Name: string) => ({ Name }) as Card;
   const lookup = new Map([
     ['SOR', { byNumber: new Map([[1, card('Old Card')]]), baseCards: [card('Old Card')] }],
@@ -247,26 +246,19 @@ describe('effectiveFormat', () => {
   ]);
   const before = new Date(2026, 1, 1);
   const after = new Date(2026, 5, 1);
+  const old = { setKey: 'SOR', baseNumber: 1, count: 1 };
+  const fresh = { setKey: 'LAW', baseNumber: 2, count: 1 };
 
-  it('reads a Premier deck with rotated cards as Eternal, only once rotation is in force', () => {
-    const d = deck({ mainDeck: [{ setKey: 'SOR', baseNumber: 1, count: 1 }] });
-    expect(effectiveFormat(d, lookup, before)).toBe('premier');
-    expect(effectiveFormat(d, lookup, after)).toBe('eternal');
-    expect(rotatedOutOfPremier(d, lookup, after)).toBe(true);
+  it('flags a Premier deck with rotated cards, only once rotation is in force', () => {
+    const d = deck({ mainDeck: [old] });
+    expect(hasNonLegalCards(d, lookup, before)).toBe(false);
+    expect(hasNonLegalCards(d, lookup, after)).toBe(true);
   });
 
-  it('leaves legal and non-Premier decks alone', () => {
-    const legal = deck({
-      leader: { setKey: 'LAW', baseNumber: 2, count: 1 },
-      base: { setKey: 'LAW', baseNumber: 2, count: 1 },
-      mainDeck: [{ setKey: 'LAW', baseNumber: 2, count: 1 }],
-    });
-    expect(effectiveFormat(legal, lookup, after)).toBe('premier');
-    const eternal = {
-      ...deck({ mainDeck: [{ setKey: 'SOR', baseNumber: 1, count: 1 }] }),
-      format: 'eternal' as const,
-    };
-    expect(effectiveFormat(eternal, lookup, after)).toBe('eternal');
-    expect(rotatedOutOfPremier(eternal, lookup, after)).toBe(false);
+  it('leaves the saved format alone and does not flag legal or Eternal decks', () => {
+    const legal = deck({ leader: fresh, base: fresh, mainDeck: [fresh] });
+    expect(hasNonLegalCards(legal, lookup, after)).toBe(false);
+    const eternal = { ...deck({ mainDeck: [old] }), format: 'eternal' as const };
+    expect(hasNonLegalCards(eternal, lookup, after)).toBe(false);
   });
 });
