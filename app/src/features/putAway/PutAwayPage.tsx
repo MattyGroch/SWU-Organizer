@@ -15,7 +15,7 @@ import {
   startPutAway,
 } from '~/data/stacks';
 import { pageSide } from '~/domain/binder';
-import { artUrl, variantLabel, type LoadedSet } from '~/domain/catalog';
+import { variantLabel, type CatalogCard, type LoadedSet } from '~/domain/catalog';
 import { quotaForCard } from '~/domain/ownership';
 import {
   PILES_PER_SORTER,
@@ -31,6 +31,7 @@ import {
   type StackCardInput,
 } from '~/domain/putAway';
 import type { SetKey } from '~/domain/types';
+import { CardArt } from '~/features/binder/CardArt';
 import { stackEntry, usePlaceScan, type Printing } from '~/features/scan/usePlaceScan';
 import { Checkbox } from '~/ui/Checkbox';
 import { SaberBar } from '~/ui/SaberBar';
@@ -580,7 +581,12 @@ function StepView({
   const nextUp = next && (
     <figure className={styles.nextUp}>
       <figcaption className={styles.nextUpLabel}>Next in the stack</figcaption>
-      <img className={styles.nextUpArt} src={artUrl(next.setKey, next.num)} alt="" />
+      <CardArt
+        className={styles.nextUpArt}
+        setKey={next.setKey}
+        num={next.num}
+        card={catalogCard(next, sets)}
+      />
       <span className={styles.nextUpName}>{cardName(next, sets)}</span>
       <span className={styles.cardMeta}>{variantLabel(next.variant)}</span>
     </figure>
@@ -596,7 +602,12 @@ function StepView({
         aria-hidden="true"
         title={playing ? 'Tap to pause' : 'Tap to resume'}
       >
-        <img className={styles.art} src={artUrl(card.setKey, card.num)} alt="" />
+        <CardArt
+          className={styles.art}
+          setKey={card.setKey}
+          num={card.num}
+          card={catalogCard(card, sets)}
+        />
       </button>
       {nextUp}
     </div>
@@ -696,7 +707,12 @@ function Leftovers({
     <ol className={styles.leftovers}>
       {items.map(({ card, reason }) => (
         <li key={card.id} className={styles.leftover}>
-          <img className={styles.leftoverArt} src={artUrl(card.setKey, card.num)} alt="" />
+          <CardArt
+            className={styles.leftoverArt}
+            setKey={card.setKey}
+            num={card.num}
+            card={catalogCard(card, sets)}
+          />
           <span className={styles.leftoverText}>
             <span className={styles.leftoverName}>{cardName(card, sets)}</span>
             <span className={styles.cardMeta}>
@@ -748,6 +764,10 @@ function toOneSideAfter(steps: readonly PutAwayStep[], index: number): number {
     else if (step.kind === 'bulk') count += step.cards.filter((l) => l.fromSide).length;
   }
   return count;
+}
+
+function catalogCard(card: StackCardInput, sets: Map<SetKey, LoadedSet>): CatalogCard | undefined {
+  return sets.get(card.setKey)?.cardsByBase.get(card.base);
 }
 
 function cardName(card: StackCardInput, sets: Map<SetKey, LoadedSet>): string {

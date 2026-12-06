@@ -107,3 +107,29 @@ export function usePromoArt(): PromoArtChoices | undefined {
 }
 
 const NO_PROMO_ART: PromoArtChoices = {};
+
+/**
+ * Whether Leaders show their portrait back instead of the landscape front.
+ *
+ * A Leader's front is printed landscape and has to be turned to fit a portrait slot; its
+ * back (the deployed side) is portrait already. Device-local and cosmetic. Absent means off.
+ */
+const LEADER_BACK_ART_KEY = 'display:leaderBackArt';
+
+export async function readLeaderBackArt(database: SwuDatabase = db): Promise<boolean> {
+  return (await readMeta(database, LEADER_BACK_ART_KEY)) === 'true';
+}
+
+export async function writeLeaderBackArt(
+  preferBack: boolean,
+  database: SwuDatabase = db,
+): Promise<void> {
+  await writeMeta(database, LEADER_BACK_ART_KEY, preferBack ? 'true' : 'false');
+}
+
+/** False while the first read is in flight, and in a share, which shows the default. */
+export function useLeaderBackArt(): boolean {
+  const shared = useSharedCollection();
+  const local = useLiveQuery(() => (shared ? false : readLeaderBackArt()), [shared]);
+  return shared ? false : (local ?? false);
+}

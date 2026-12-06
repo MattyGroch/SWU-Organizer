@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react';
 
-import { artUrl, variantLabel } from '~/domain/catalog';
-import { isLandscapeArt, selectArtPrinting, shownArtNumber } from '~/domain/artSelection';
+import { selectArtPrinting, shownArtNumber } from '~/domain/artSelection';
+import { variantLabel } from '~/domain/catalog';
 import { FoilOverlay } from '~/features/binder/FoilOverlay';
 import { releaseFoilLight, trackFoilLight } from '~/features/binder/foilLight';
-import { useCardImage } from '~/features/binder/useCardImage';
+import { useCardArt } from '~/features/binder/useCardImage';
 import { InventoryLink } from '~/features/inventory/inventoryLinks';
 import { formatUsd } from '~/ui/format';
 
@@ -30,9 +30,15 @@ function DisplayItem({ item }: { item: DisplayCard }) {
   // The art the binder would show for just this printing: foil siblings share the picture.
   const choice = selectArtPrinting(card, { total: 1, byVariant: { [printing.variant]: 1 } });
   const artNumber = shownArtNumber(choice.printing, item.promoNum);
-  const { src, state } = useCardImage(artUrl(setKey, artNumber));
+  const art = useCardArt({
+    setKey,
+    num: artNumber,
+    type: card.type,
+    doubleSided: card.doubleSided,
+  });
+  const { src, state } = art;
   const showArt = state === 'ready' && !!src;
-  const rotated = isLandscapeArt(card.type);
+  const rotated = art.rotated;
   const label = `${card.name}${card.subtitle ? `, ${card.subtitle}` : ''}`;
 
   return (
@@ -63,7 +69,7 @@ function DisplayItem({ item }: { item: DisplayCard }) {
             fortification={card.traits?.includes('FORTIFICATION') ?? false}
             number={card.base}
             artNumber={showArt ? artNumber : undefined}
-            fullFoil={choice.fullFoil}
+            fullFoil={choice.fullFoil || art.back}
           />
         )}
       </span>

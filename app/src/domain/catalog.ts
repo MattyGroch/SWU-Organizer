@@ -195,11 +195,17 @@ export function numericPart(printingNumber: string): number {
  *
  * The path ends `.png` but the bytes are JPEG.
  */
-export function artUrl(setKey: SetKey, printingNumber: string): string {
+export function artUrl(
+  setKey: SetKey,
+  printingNumber: string,
+  options: { back?: boolean } = {},
+): string {
+  // A Leader's deployed side lives beside its front, with `-b` on the number.
+  const suffix = options.back ? '-b' : '';
   const promo = promoParts(printingNumber);
   return promo
-    ? `/card-art/${promo.set}/${promo.number}.png`
-    : `/card-art/${setKey}/${printingNumber}.png`;
+    ? `/card-art/${promo.set}/${promo.number}${suffix}.png`
+    : `/card-art/${setKey}/${printingNumber}${suffix}.png`;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { writeHiddenSets } from '~/data/binderSettings';
+import { useLeaderBackArt, writeHiddenSets, writeLeaderBackArt } from '~/data/binderSettings';
 import type { SetManifestEntry } from '~/domain/catalog';
 import type { SetKey } from '~/domain/types';
 import { Checkbox } from '~/ui/Checkbox';
@@ -14,7 +14,9 @@ type Props = {
 };
 
 /**
- * Binder settings: which sets get a binder. A set with no physical binder — TS26 and IBH
+ * Binder settings: which sets get a binder, and whether Leaders show their portrait back.
+ *
+ * Sets: which get a binder. A set with no physical binder — TS26 and IBH
  * live only in precon decks — can be dropped from the picker, `[`/`]` and search without
  * losing its cards.
  *
@@ -24,8 +26,15 @@ type Props = {
 export function SetVisibility({ entries, hidden, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<ReadonlySet<SetKey>>(hidden);
+  const leaderBack = useLeaderBackArt();
+  // undefined until touched, so the draft follows the saved value until the user picks.
+  const [backDraft, setBackDraft] = useState<boolean>();
+  const backChoice = backDraft ?? leaderBack;
   const shownCount = entries.filter((e) => !draft.has(e.key)).length;
-  const changed = draft.size !== hidden.size || [...draft].some((key) => !hidden.has(key));
+  const changed =
+    draft.size !== hidden.size ||
+    [...draft].some((key) => !hidden.has(key)) ||
+    backChoice !== leaderBack;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -66,6 +75,13 @@ export function SetVisibility({ entries, hidden, onClose }: Props) {
           );
         })}
       </fieldset>
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>Leader art</legend>
+        <label className={styles.option}>
+          <Checkbox checked={backChoice} onChange={() => setBackDraft(!backChoice)} />
+          <span>Prefer leader back art (portrait)</span>
+        </label>
+      </fieldset>
       <p className={styles.note}>
         Hidden sets keep their cards — they still count in decks, imports and backups.
       </p>
@@ -76,6 +92,7 @@ export function SetVisibility({ entries, hidden, onClose }: Props) {
           disabled={!changed}
           onClick={() => {
             void writeHiddenSets(new Set(draft));
+            void writeLeaderBackArt(backChoice);
             dialogRef.current?.close();
           }}
         >
@@ -86,6 +103,7 @@ export function SetVisibility({ entries, hidden, onClose }: Props) {
           className={styles.button}
           onClick={() => {
             setDraft(hidden);
+            setBackDraft(undefined);
             dialogRef.current?.close();
           }}
         >

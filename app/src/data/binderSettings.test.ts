@@ -5,8 +5,10 @@ import type { SetManifestEntry } from '~/domain/catalog';
 import {
   binderEntries,
   readHiddenSets,
+  readLeaderBackArt,
   readPromoArt,
   writeHiddenSets,
+  writeLeaderBackArt,
   writePromoArt,
 } from './binderSettings';
 import { SwuDatabase } from './db';
@@ -55,5 +57,17 @@ describe('binder promo art', () => {
 
     await writePromoArt('ASH', 31, undefined, database);
     expect(await readPromoArt(database)).toEqual({ 'LOF:96': 'G25-3' });
+  });
+});
+
+describe('leader back art preference', () => {
+  it('is off until chosen, and remembers the choice', async () => {
+    const database = new SwuDatabase(`test-${crypto.randomUUID()}`);
+    await database.open();
+    expect(await readLeaderBackArt(database)).toBe(false);
+    await writeLeaderBackArt(true, database);
+    expect(await readLeaderBackArt(database)).toBe(true);
+    await writeLeaderBackArt(false, database);
+    expect(await readLeaderBackArt(database)).toBe(false);
   });
 });
