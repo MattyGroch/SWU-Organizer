@@ -1,47 +1,45 @@
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+.dialog {
+  width: min(820px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xl);
   background: var(--color-surface);
+  color: var(--color-text);
 }
 
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: baseline;
-  list-style: none;
-  cursor: pointer;
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
 }
 
-/* Safari draws its own marker unless told not to. */
-.summary::-webkit-details-marker {
-  display: none;
-}
-
-.summary::before {
-  content: '▸';
-  color: var(--color-text-muted);
-  transition: transform var(--transition-base);
-}
-
-.panel[open] > .summary::before {
-  transform: rotate(90deg);
-}
-
-/* Closed, the panel is just its summary line. */
-.panel:not([open]) {
-  gap: 0;
-}
-
-.header {
+.dialogHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
   align-items: baseline;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.close {
+  composes: ui-btn from global;
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--color-border-interactive);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
 }
 
 .title {

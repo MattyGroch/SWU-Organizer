@@ -30,6 +30,7 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
   const showToast = useToast();
   const navigate = useNavigate();
   const [importing, setImporting] = useState(false);
+  const [managingPrecons, setManagingPrecons] = useState(false);
   const [view, setView] = useState<DecksView>('decks');
   const [pickList, setPickList] = useState<{
     id: string;
@@ -133,20 +134,23 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
         onImport={() => setImporting(true)}
         view={view}
         onViewChange={setView}
-        preconsPanel={
-          <PreconList
-            precons={precons}
-            ownership={library.preconOwnership}
-            onToggle={(key) => void deckLibrary.togglePrecon(key)}
-            onSetOwned={(keys, value) => void deckLibrary.setPreconsOwned(keys, value)}
-          />
-        }
+        onManagePrecons={() => setManagingPrecons(true)}
         onSwap={(deck, u) => void onSwap(deck, u)}
         onSwapAll={(deck, list) => void onSwapAll(deck, list)}
         onAdjustBox={(deck, row, delta, max) =>
           void deckLibrary.adjustBox(deck.id, row.setKey, row.baseNumber, delta, max, homes)
         }
       />
+
+      {managingPrecons && (
+        <PreconList
+          precons={precons}
+          ownership={library.preconOwnership}
+          onToggle={(key) => void deckLibrary.togglePrecon(key)}
+          onSetOwned={(keys, value) => void deckLibrary.setPreconsOwned(keys, value)}
+          onClose={() => setManagingPrecons(false)}
+        />
+      )}
 
       {importing && (
         <DeckCheck

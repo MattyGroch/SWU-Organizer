@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   cardKey,
@@ -74,7 +74,8 @@ type Props = {
   view: DecksView;
   onViewChange: (view: DecksView) => void;
   /** Shown under the Precons tab: the checklist for marking which precons you own. */
-  preconsPanel: ReactNode;
+  /** Opens the dialog for marking which precons you own. */
+  onManagePrecons: () => void;
 };
 
 export type DecksView = 'decks' | 'precons';
@@ -119,7 +120,7 @@ export function SavedDecks({
   onImport,
   view,
   onViewChange,
-  preconsPanel,
+  onManagePrecons,
 }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [closed, setClosed] = useState<DeckGroupKey[]>(readClosed);
@@ -210,25 +211,32 @@ export function SavedDecks({
         </Link>
       </div>
 
-      <div className={styles.tabs} role="radiogroup" aria-label="Show">
-        <button
-          type="button"
-          role="radio"
-          className={styles.tab}
-          aria-checked={view === 'decks'}
-          onClick={() => onViewChange('decks')}
-        >
-          Decks ({mine.length})
-        </button>
-        <button
-          type="button"
-          role="radio"
-          className={styles.tab}
-          aria-checked={view === 'precons'}
-          onClick={() => onViewChange('precons')}
-        >
-          Precons ({precons.length})
-        </button>
+      <div className={styles.tabRow}>
+        <div className={styles.tabs} role="radiogroup" aria-label="Show">
+          <button
+            type="button"
+            role="radio"
+            className={styles.tab}
+            aria-checked={view === 'decks'}
+            onClick={() => onViewChange('decks')}
+          >
+            Decks ({mine.length})
+          </button>
+          <button
+            type="button"
+            role="radio"
+            className={styles.tab}
+            aria-checked={view === 'precons'}
+            onClick={() => onViewChange('precons')}
+          >
+            Precons ({precons.length})
+          </button>
+        </div>
+        {view === 'precons' && (
+          <button type="button" className={styles.manage} onClick={onManagePrecons}>
+            <span aria-hidden="true">⚙</span> Manage precons
+          </button>
+        )}
       </div>
 
       {view === 'decks' && (
@@ -269,11 +277,11 @@ export function SavedDecks({
         <>
           {!loading && precons.length === 0 && (
             <p className={styles.empty}>
-              No precons marked as owned yet. Mark them in <strong>Precon decks</strong> below.
+              No precons marked as owned yet. Choose <strong>Manage precons</strong> to mark the
+              ones you have.
             </p>
           )}
           {precons.length > 0 && <ul className={styles.list}>{precons.map(renderDeck)}</ul>}
-          {preconsPanel}
         </>
       )}
     </section>
