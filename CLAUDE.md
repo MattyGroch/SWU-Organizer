@@ -25,19 +25,24 @@ There's no `TODO.md` any more. Matt files ideas and bugs as issues; sessions rev
 
 ## One worktree per task
 
-- **Never edit, commit or switch branches in the main checkout** (`~/SWU-Organizer`). It belongs to Matt. He may have uncommitted edits there, and his dev server on port 5173 runs from it. A branch switch under it changes his files mid-work.
+- **Never edit, commit or switch branches in the main checkout** (`~/Projects/SWU-Organizer`). It belongs to Matt. He may have uncommitted edits there, and his dev server on port 5173 runs from it. A branch switch under it changes his files mid-work.
 - **Start every task in its own worktree,** branched from the latest `main`:
   ```bash
-  git -C ~/SWU-Organizer fetch origin
-  git -C ~/SWU-Organizer worktree add -b <branch> ~/SWU-Organizer-worktrees/<branch> origin/main
-  cd ~/SWU-Organizer-worktrees/<branch> && npm ci && npm ci --prefix app
+  git -C ~/Projects/SWU-Organizer fetch origin
+  git -C ~/Projects/SWU-Organizer worktree add -b <branch> ~/Projects/SWU-Organizer-worktrees/<branch> origin/main
+  cd ~/Projects/SWU-Organizer-worktrees/<branch> && npm ci && npm ci --prefix app --allow-remote=all && npm ci --prefix server
   ```
   The main checkout has no `node_modules` to share, so each worktree installs its own (symlinking to it leaves dangling links and `vitest` fails with `Cannot find package`). Then work, test and commit only inside that folder.
-- **Remove the worktree once its PR merges:** `git -C ~/SWU-Organizer worktree remove --force <path>`, then delete the branch. Leave other sessions' worktrees alone; `git worktree list` shows them all.
+- **Remove the worktree once its PR merges:** `git -C ~/Projects/SWU-Organizer worktree remove --force <path>`, then delete the branch. Leave other sessions' worktrees alone; `git worktree list` shows them all.
 
-## Working in WSL
+## Working on CachyOS
 
-On Matt's Windows machine, keep the clone and every worktree on the Linux filesystem (`~/SWU-Organizer`, `~/SWU-Organizer-worktrees`), never under `/mnt/c`. The Windows drive is slow (tests time out) and case-insensitive (`AspectIcons.tsx` and `aspectIcons.ts` collide). Run `npm ci` inside each worktree's `app/`; the `node_modules` symlinks above only work when the main clone has installed dependencies. A dev server started with `--host` is reachable from the Windows browser at `http://localhost:<port>`.
+Matt now works on a CachyOS (Arch) machine; the clone is `~/Projects/SWU-Organizer` and worktrees live in `~/Projects/SWU-Organizer-worktrees`. Keep them on the Linux filesystem.
+
+- **`--allow-remote=all` is needed for `npm ci --prefix app`.** npm 12 refuses remote tarballs by default, and `app` depends on the SheetJS tarball at cdn.sheetjs.com (`xlsx`). Matt has approved this flag for that install only. The root and `server/` installs don't need it.
+- **`server/` has its own `package.json`,** so a fresh worktree needs three installs (root, `app`, `server`).
+- **Docker** needs the user in the `docker` group. After a group change, log out of the desktop session and back in; a new terminal window alone doesn't pick it up.
+- **A dev server started with `--host`** is reachable from a phone on the same Wi‑Fi at `http://<machine-ip>:<port>`.
 
 ## Commits and PRs
 
