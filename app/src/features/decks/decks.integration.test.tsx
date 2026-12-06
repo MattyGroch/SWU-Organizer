@@ -475,6 +475,28 @@ describe('decks tab, end to end', () => {
     expect(within(precons[0]!).queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
+  it('manages which precons you own from a dialog on the Precons tab', async () => {
+    const user = userEvent.setup();
+    await renderDecks();
+
+    // The button belongs to the Precons tab only.
+    expect(screen.queryByRole('button', { name: /Manage precons/ })).not.toBeInTheDocument();
+    await user.click(within(myDecks()).getByRole('radio', { name: /^Precons/ }));
+    expect(within(myDecks()).getByText(/No precons marked as owned yet/)).toBeInTheDocument();
+
+    await user.click(within(myDecks()).getByRole('button', { name: /Manage precons/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage precons' });
+    expect(within(dialog).getByText(/^0 of \d+ owned$/)).toBeInTheDocument();
+
+    const tile = within(dialog).getAllByRole('button', { pressed: false })[0]!;
+    await user.click(tile);
+    await waitFor(() => expect(within(dialog).getByText(/^1 of \d+ owned$/)).toBeInTheDocument());
+
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(myDecks()).getAllByRole('listitem')).toHaveLength(1);
+  });
+
   it('offers Copy missing only where a deck has cards missing', async () => {
     const user = userEvent.setup();
     await own(1, 1);
