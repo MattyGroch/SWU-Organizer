@@ -155,6 +155,34 @@ body::before {
   font-weight: 500;
 }
 
+/* The group is clipped with notched corners (top-left, bottom-right). A lit segment's square
+   corner would poke into them, so the end items repeat the notch. Every segmented group gets
+   this from here; don't restate it per component. */
+:root .ui-seg-item:first-child {
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+}
+
+:root .ui-seg-item:last-child {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%
+  );
+}
+
+:root .ui-seg-item:first-child:last-child {
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
 :root .ui-seg-item:is([aria-current='page'], [aria-checked='true']) {
   background: color-mix(in srgb, var(--hud) 20%, transparent);
   box-shadow:
@@ -249,12 +277,17 @@ body::before {
 /* ---- Surfaces ---------------------------------------------------------------------------- */
 :root dialog {
   --cut: 16px;
+  /* As for the controls: the straight edges reach 1px past the box, so a fractional width or
+     position can't shave the border. */
   clip-path: polygon(
     var(--cut) 0,
-    100% 0,
+    var(--cut) -1px,
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--cut)),
     100% calc(100% - var(--cut)),
     calc(100% - var(--cut)) 100%,
-    0 100%,
+    calc(100% - var(--cut)) calc(100% + 1px),
+    0 calc(100% + 1px),
     0 var(--cut)
   );
   border: 1px solid var(--hud-dim);

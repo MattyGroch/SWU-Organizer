@@ -25,13 +25,3 @@
 .item:hover {
   color: var(--color-text);
 }
-
-/* The group is clipped with notched corners (top-left, bottom-right); the selected item's
-   square corner would poke into them, so the end items repeat the notch. */
-.item:first-child {
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
-}
-
-.item:last-child {
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
-}
