@@ -15,11 +15,14 @@ export type BulkFilters = {
    * unused — the search box covers it, and more.
    */
   chips: Filters;
+  /** Only rows worth at least this much; 0 lets everything through. */
+  minValue?: number;
 };
 
 export function matchesBulkFilters(row: BulkRow, filters: BulkFilters): boolean {
   return (
     (!filters.setKey || row.setKey === filters.setKey) &&
+    (!filters.minValue || row.value >= filters.minValue) &&
     matchesCardTraits(row, filters.chips) &&
     matchesBulkSearch(row, filters.query)
   );

@@ -12,6 +12,8 @@ function row(over: Partial<BulkRow> & Pick<BulkRow, 'setKey' | 'base'>): BulkRow
     inBox: { normal: 1 },
     boxCount: 1,
     inDecks: 0,
+    value: 0,
+    unpriced: 0,
     ...over,
   };
 }
@@ -116,5 +118,21 @@ describe('matchesBulkFilters', () => {
       ['leaders', ['Darth Vader']],
       ['common', ['Death Trooper']],
     ]);
+  });
+});
+
+describe('minimum value', () => {
+  const none = { setKey: '', query: '', chips: EMPTY_FILTERS } as const;
+  const worth = (value: number) => row({ setKey: 'SOR', base: 1, value });
+
+  it('keeps rows worth at least the minimum', () => {
+    const rows = [worth(1), worth(5), worth(9.99)];
+    expect(filterBulkRows(rows, { ...none, minValue: 5 }).map((r) => r.value)).toEqual([5, 9.99]);
+  });
+
+  it('lets everything through at 0 or unset', () => {
+    const rows = [worth(0), worth(5)];
+    expect(filterBulkRows(rows, { ...none, minValue: 0 })).toHaveLength(2);
+    expect(filterBulkRows(rows, none)).toHaveLength(2);
   });
 });
