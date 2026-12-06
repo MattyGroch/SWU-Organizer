@@ -154,7 +154,12 @@
   cursor: pointer;
 }
 
-.aspects {
+/* Room for five icons, so names line up whatever a deck's aspect count. */
+.aspectSlot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 5.4em;
   font-size: 1.25em;
 }
 

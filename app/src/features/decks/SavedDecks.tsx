@@ -712,7 +712,9 @@ function SavedDeckItem({
             <span className={styles.chevron} aria-hidden="true">
               {expanded ? '▾' : '▸'}
             </span>
-            <AspectIcons className={styles.aspects} aspects={deckAspects(deck, lookup)} />
+            <span className={styles.aspectSlot}>
+              <AspectIcons aspects={deckAspects(deck, lookup)} />
+            </span>
             {deck.name}
           </button>
         )}
