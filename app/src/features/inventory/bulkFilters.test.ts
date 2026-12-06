@@ -55,7 +55,7 @@ const luke = row({
 });
 const all = [vader, trooper, luke, crate];
 
-const none: BulkFilters = { setKey: '', query: '', chips: EMPTY_FILTERS };
+const none: BulkFilters = { hiddenSets: [], query: '', chips: EMPTY_FILTERS };
 const withChips = (chips: Partial<Filters>): BulkFilters => ({
   ...none,
   chips: { ...EMPTY_FILTERS, ...chips },
@@ -92,12 +92,20 @@ describe('matchesBulkFilters', () => {
     );
   });
 
-  it('combines the chips with the set picker and the search box', () => {
-    const filters = { ...withChips({ aspect: ['Villainy'] }), setKey: 'SOR' };
+  it('combines the chips with the hidden sets and the search box', () => {
+    const filters = { ...withChips({ aspect: ['Villainy'] }), hiddenSets: ['SHD'] };
     expect(names(filterBulkRows(all, filters))).toEqual(['Darth Vader', 'Death Trooper']);
     expect(names(filterBulkRows(all, { ...filters, query: 'lord' }))).toEqual(['Darth Vader']);
     expect(names(filterBulkRows(all, { ...filters, query: '130' }))).toEqual(['Death Trooper']);
-    expect(matchesBulkFilters(luke, { ...none, setKey: 'SOR' })).toBe(false);
+    expect(matchesBulkFilters(luke, { ...none, hiddenSets: ['SHD'] })).toBe(false);
+  });
+
+  it('hides every row of each set switched off, and shows a set it has never heard of', () => {
+    expect(names(filterBulkRows(all, { ...none, hiddenSets: ['SOR'] }))).toEqual(
+      names(all.filter((r) => r.setKey !== 'SOR')),
+    );
+    expect(filterBulkRows(all, { ...none, hiddenSets: ['SOR', 'SHD'] })).toEqual([]);
+    expect(filterBulkRows(all, { ...none, hiddenSets: ['JTL'] })).toEqual(all);
   });
 
   it('leaves out a row whose card has no rarity or type once those chips are lit', () => {
@@ -122,7 +130,7 @@ describe('matchesBulkFilters', () => {
 });
 
 describe('minimum value', () => {
-  const none = { setKey: '', query: '', chips: EMPTY_FILTERS } as const;
+  const none = { hiddenSets: [], query: '', chips: EMPTY_FILTERS } as const;
   const worth = (value: number) => row({ setKey: 'SOR', base: 1, value });
 
   it('keeps rows worth at least the minimum', () => {
