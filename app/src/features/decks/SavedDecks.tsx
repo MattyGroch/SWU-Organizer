@@ -42,6 +42,7 @@ import {
   contentsToRows,
   deckAspects,
   formatLabel,
+  rotatedOutOfPremier,
   type OwnedLookup,
 } from './deckRows';
 import styles from './SavedDecks.module.css';
@@ -727,7 +728,16 @@ function SavedDeckItem({
           </button>
         )}
 
-        <span className={styles.format}>{formatLabel(deck)}</span>
+        {rotatedOutOfPremier(deck, lookup) ? (
+          <span
+            className={styles.format}
+            title="Some of this deck's cards have rotated out of Premier, so it plays as Eternal."
+          >
+            Eternal (rotated)
+          </span>
+        ) : (
+          <span className={styles.format}>{formatLabel(deck)}</span>
+        )}
 
         <span className={styles.status}>
           <StatusText deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />

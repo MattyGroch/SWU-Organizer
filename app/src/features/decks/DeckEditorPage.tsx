@@ -372,6 +372,16 @@ export function DeckEditor({
             ))}
           </select>
         </label>
+        {draft.format === 'premier' && legality.issues.some((i) => i.code === 'rotated') && (
+          <button
+            type="button"
+            className={styles.format}
+            title="Cards in this deck have rotated out of Premier."
+            onClick={() => setDraft({ ...draft, format: 'eternal' })}
+          >
+            Switch to Eternal
+          </button>
+        )}
       </header>
 
       {narrow && (

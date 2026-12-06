@@ -9,7 +9,9 @@ import {
   cardsNeeded,
   contentsToRows,
   deckAspects,
+  effectiveFormat,
   formatLabel,
+  rotatedOutOfPremier,
   orderDeckRows,
   sideboardNeeded,
 } from './deckRows';
@@ -234,5 +236,37 @@ describe('a card listed in both main deck and sideboard', () => {
       ['sideboard', 0, 1],
     ]);
     expect(sideboardNeeded(d, owned)).toBe(1);
+  });
+});
+
+describe('effectiveFormat', () => {
+  const card = (Name: string) => ({ Name }) as Card;
+  const lookup = new Map([
+    ['SOR', { byNumber: new Map([[1, card('Old Card')]]), baseCards: [card('Old Card')] }],
+    ['LAW', { byNumber: new Map([[2, card('New Card')]]), baseCards: [card('New Card')] }],
+  ]);
+  const before = new Date(2026, 1, 1);
+  const after = new Date(2026, 5, 1);
+
+  it('reads a Premier deck with rotated cards as Eternal, only once rotation is in force', () => {
+    const d = deck({ mainDeck: [{ setKey: 'SOR', baseNumber: 1, count: 1 }] });
+    expect(effectiveFormat(d, lookup, before)).toBe('premier');
+    expect(effectiveFormat(d, lookup, after)).toBe('eternal');
+    expect(rotatedOutOfPremier(d, lookup, after)).toBe(true);
+  });
+
+  it('leaves legal and non-Premier decks alone', () => {
+    const legal = deck({
+      leader: { setKey: 'LAW', baseNumber: 2, count: 1 },
+      base: { setKey: 'LAW', baseNumber: 2, count: 1 },
+      mainDeck: [{ setKey: 'LAW', baseNumber: 2, count: 1 }],
+    });
+    expect(effectiveFormat(legal, lookup, after)).toBe('premier');
+    const eternal = {
+      ...deck({ mainDeck: [{ setKey: 'SOR', baseNumber: 1, count: 1 }] }),
+      format: 'eternal' as const,
+    };
+    expect(effectiveFormat(eternal, lookup, after)).toBe('eternal');
+    expect(rotatedOutOfPremier(eternal, lookup, after)).toBe(false);
   });
 });

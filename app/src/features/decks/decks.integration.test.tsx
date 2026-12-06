@@ -162,7 +162,8 @@ describe('decks tab, end to end', () => {
     expect(within(item).getByRole('button', { name: /Krennic Troopers/ })).toBeInTheDocument();
     // 3 Death Troopers wanted, 1 owned.
     expect(within(item).getByText('need 2 to buy')).toBeInTheDocument();
-    expect(within(item).getByText('Premier')).toBeInTheDocument();
+    // The fixture is Spark of Rebellion cards, which have rotated out of Premier.
+    expect(within(item).getByText('Eternal (rotated)')).toBeInTheDocument();
     // Saving closes the Import popup.
     expect(screen.queryByRole('dialog', { name: 'Import a decklist' })).not.toBeInTheDocument();
   });
