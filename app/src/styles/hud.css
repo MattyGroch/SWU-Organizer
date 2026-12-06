@@ -34,12 +34,16 @@ body::before {
 :root :is(.ui-btn, .ui-chip, .ui-tab, .ui-seg) {
   --edge: var(--color-border-interactive);
   --fill: rgb(8 22 34 / 0.85);
+  /* The straight edges reach 1px past the box so a fractional width can't shave the border. */
   clip-path: polygon(
     var(--cut) 0,
-    100% 0,
+    var(--cut) -1px,
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--cut)),
     100% calc(100% - var(--cut)),
     calc(100% - var(--cut)) 100%,
-    0 100%,
+    calc(100% - var(--cut)) calc(100% + 1px),
+    0 calc(100% + 1px),
     0 var(--cut)
   );
   border: 1px solid var(--edge);
