@@ -54,6 +54,7 @@ Matt now works on a CachyOS (Arch) machine; the clone is `~/Projects/SWU-Organiz
 ## Dev servers
 
 - **Each worktree runs its own dev server on its own port** (`npm run dev -- --port 51xx`, plus `--host` for a phone on the same Wi‑Fi). Never use or restart 5173, which is Matt's.
+- **Any change that affects something visible in the UI gets a dev server, and the full `http://localhost:{port}` URL printed in chat** so Matt can check it himself.
 - **Stop the server when you're done with it.**
 
 ## Deploying
