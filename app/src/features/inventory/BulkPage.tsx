@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 
 import type { LoadedSet, SetManifestEntry } from '~/domain/catalog';
 import { useSharedCollection } from '~/data/shared';
 import type { SetKey } from '~/domain/types';
 import { useAllOwned } from '~/features/binder/useOwnership';
+import { setAccent } from '~/features/binder/setAccent';
 import { AspectIcons } from '~/features/binder/AspectIcons';
 import { EMPTY_FILTERS, hasActiveFilters, type Filters } from '~/features/binder/cardRows';
-import { FilterBar } from '~/features/binder/FilterBar';
+import { FilterBar, FilterChip, FilterGroup } from '~/features/binder/FilterBar';
 import { RarityBadge } from '~/features/binder/RarityBadge';
 import { useDeckLibrary } from '~/features/decks/useDeckLibrary';
 import { formatUsd } from '~/ui/format';
@@ -30,6 +31,12 @@ import { InventoryLink } from './inventoryLinks';
 import { RemoveFromBulkDialog } from './RemoveFromBulkDialog';
 import { SelectBox } from './SelectBox';
 import { useBulkSelection } from './useBulkSelection';
+
+/** A set chip lights in its set's accent; sets without one (promos, starters) keep the HUD's. */
+function chipColor(key: SetKey): CSSProperties | undefined {
+  const accent = setAccent(key);
+  return accent ? ({ '--chip-color': accent } as CSSProperties) : undefined;
+}
 
 const COLLAPSED_KEY = 'bulk:collapsed';
 
@@ -67,7 +74,7 @@ export function BulkPage({ entries, sets }: Props) {
   const allOwned = useAllOwned();
   const owned = useMemo(() => allOwned?.filter((row) => (row.bulk ?? 0) > 0), [allOwned]);
   const [query, setQuery] = useState('');
-  const [setFilter, setSetFilter] = useState<SetKey | ''>('');
+  const [hiddenSets, setHiddenSets] = useState<SetKey[]>([]);
   const [chips, setChips] = useState<Filters>(EMPTY_FILTERS);
 
   const setOrder = useMemo(() => entries.map((e) => e.key), [entries]);
@@ -78,7 +85,7 @@ export function BulkPage({ entries, sets }: Props) {
   const [byValue, setByValue] = useState(false);
   const [minText, setMinText] = useState('');
   const minValue = Math.max(0, Number(minText) || 0);
-  const filtered = filterBulkRows(all, { setKey: setFilter, query, chips, minValue });
+  const filtered = filterBulkRows(all, { hiddenSets, query, chips, minValue });
   const rows = byValue ? sortByValue(filtered) : filtered;
   const copies = rows.reduce((sum, row) => sum + row.boxCount, 0);
   const worth = totalValue(rows);
@@ -95,6 +102,13 @@ export function BulkPage({ entries, sets }: Props) {
     setCollapsed(next);
   };
   const setsInBox = new Set(all.map((row) => row.setKey));
+  const toggleSet = (key: SetKey) =>
+    setHiddenSets((current) =>
+      current.includes(key) ? current.filter((k) => k !== key) : [...current, key],
+    );
+  /** The sets the panel offers: the ones with something in the box. */
+  const boxSets = entries.filter((entry) => setsInBox.has(entry.key));
+  const allHidden = boxSets.length > 0 && boxSets.every((entry) => hiddenSets.includes(entry.key));
   const [removing, setRemoving] = useState<BulkRow | null>(null);
   // Fed the rows as shown, after every filter, so check-all means "all you can see".
   const selection = useBulkSelection(rows);
@@ -103,19 +117,6 @@ export function BulkPage({ entries, sets }: Props) {
     <div className={styles.page}>
       <InventorySubnav current="bulk" />
       <div className={styles.toolbar}>
-        <label className={styles.setPicker}>
-          <span className="visually-hidden">Set</span>
-          <select value={setFilter} onChange={(event) => setSetFilter(event.target.value)}>
-            <option value="">All sets</option>
-            {entries
-              .filter((entry) => setsInBox.has(entry.key))
-              .map((entry) => (
-                <option key={entry.key} value={entry.key}>
-                  {entry.label}
-                </option>
-              ))}
-          </select>
-        </label>
         <label className={styles.search}>
           <span className="visually-hidden">Search the bulk box</span>
           <input
@@ -148,7 +149,35 @@ export function BulkPage({ entries, sets }: Props) {
         </label>
       </div>
 
-      <FilterBar filters={chips} onChange={setChips} omit={['status', 'name']} />
+      <FilterBar
+        filters={chips}
+        onChange={setChips}
+        omit={['status', 'name']}
+        extra={{
+          active: hiddenSets.filter((key) => setsInBox.has(key)).length,
+          onClear: () => setHiddenSets([]),
+          groups: boxSets.length > 1 && (
+            <FilterGroup label="Sets">
+              {boxSets.map((entry) => (
+                <FilterChip
+                  key={entry.key}
+                  pressed={!hiddenSets.includes(entry.key)}
+                  title={entry.label}
+                  style={chipColor(entry.key)}
+                  onClick={() => toggleSet(entry.key)}
+                >
+                  {entry.key}
+                </FilterChip>
+              ))}
+              <FilterChip
+                onClick={() => setHiddenSets(allHidden ? [] : boxSets.map((entry) => entry.key))}
+              >
+                {allHidden ? 'Show all sets' : 'Hide all sets'}
+              </FilterChip>
+            </FilterGroup>
+          ),
+        }}
+      />
 
       {owned === undefined ? (
         <Loader label="Opening the bulk box" />
@@ -156,7 +185,7 @@ export function BulkPage({ entries, sets }: Props) {
         <p className={styles.summary} role="status">
           {`${copies} ${copies === 1 ? 'copy' : 'copies'} of ${rows.length} ${
             rows.length === 1 ? 'card' : 'cards'
-          } in the bulk box${setFilter || query || minValue || hasActiveFilters(chips) ? ' match' : ''}.`}
+          } in the bulk box${hiddenSets.length > 0 || query || minValue || hasActiveFilters(chips) ? ' match' : ''}.`}
           {rows.length > 0 && (
             <>
               {' '}
@@ -172,6 +201,10 @@ export function BulkPage({ entries, sets }: Props) {
             </>
           )}
         </p>
+      )}
+
+      {owned !== undefined && all.length > 0 && allHidden && (
+        <p className={styles.empty}>All sets are hidden. Turn one on in Filters to see the box.</p>
       )}
 
       {owned !== undefined && all.length === 0 && (

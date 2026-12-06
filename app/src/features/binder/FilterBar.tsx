@@ -28,6 +28,11 @@ type Props = {
    * status, and searches by name in its own box. Without the Name group, Clear all stands alone.
    */
   omit?: ReadonlyArray<'status' | 'name'>;
+  /**
+   * Filters the caller keeps itself, shown as one more group ahead of Clear all: its groups,
+   * how many of its filters are on (counted in the badge), and how to reset them.
+   */
+  extra?: { groups: ReactNode; active: number; onClear: () => void };
 };
 
 const ASPECT_VAR: Record<string, string> = {
@@ -54,7 +59,7 @@ const RARITY_VAR: Record<string, string> = {
  * A single undifferentiated pool of twenty-odd chips is hard to scan — you cannot tell
  * where aspects end and rarities begin without reading every label.
  */
-function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+export function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <fieldset className={styles.group}>
       <legend className={styles.legend}>{label}</legend>
@@ -74,9 +79,37 @@ function toneStyle(colorVar: string | undefined): CSSProperties | undefined {
   return colorVar ? ({ '--chip-color': `var(${colorVar})` } as CSSProperties) : undefined;
 }
 
-export function FilterBar({ filters, onChange, className, bare = false, omit = [] }: Props) {
+/** A toggle chip in the filter panel's own style, for groups a caller supplies. */
+export function FilterChip({
+  pressed,
+  onClick,
+  title,
+  style,
+  children,
+}: {
+  pressed?: boolean;
+  onClick: () => void;
+  title?: string;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.chip}
+      aria-pressed={pressed}
+      title={title}
+      style={style}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function FilterBar({ filters, onChange, className, bare = false, omit = [], extra }: Props) {
   const [open, setOpen] = useState(() => !window.matchMedia?.(NARROW)?.matches);
-  const active = activeFilterCount(filters);
+  const active = activeFilterCount(filters) + (extra?.active ?? 0);
   function toggle<K extends 'aspect' | 'rarity' | 'type' | 'status'>(
     key: K,
     value: Filters[K][number],
@@ -92,8 +125,11 @@ export function FilterBar({ filters, onChange, className, bare = false, omit = [
     <button
       type="button"
       className={styles.clear}
-      onClick={() => onChange(EMPTY_FILTERS)}
-      disabled={!hasActiveFilters(filters)}
+      onClick={() => {
+        onChange(EMPTY_FILTERS);
+        extra?.onClear();
+      }}
+      disabled={!hasActiveFilters(filters) && !extra?.active}
     >
       Clear all
     </button>
@@ -190,6 +226,8 @@ export function FilterBar({ filters, onChange, className, bare = false, omit = [
           </button>
         </FilterGroup>
       )}
+
+      {extra?.groups}
 
       {omit.includes('name') ? (
         <div className={styles.clearAlone}>{clearAll}</div>

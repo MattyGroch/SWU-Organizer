@@ -5,8 +5,8 @@ import { matchesBulkSearch, type BulkRow } from './bulkRows';
 
 /** Everything the Bulk tab narrows its rows by. */
 export type BulkFilters = {
-  /** One set, or '' for every set. */
-  setKey: SetKey | '';
+  /** Sets switched off in the panel; none hidden lets every set through. */
+  hiddenSets: readonly SetKey[];
   /** The search box: name, subtitle, set or number. */
   query: string;
   /**
@@ -21,7 +21,7 @@ export type BulkFilters = {
 
 export function matchesBulkFilters(row: BulkRow, filters: BulkFilters): boolean {
   return (
-    (!filters.setKey || row.setKey === filters.setKey) &&
+    !filters.hiddenSets.includes(row.setKey) &&
     (!filters.minValue || row.value >= filters.minValue) &&
     matchesCardTraits(row, filters.chips) &&
     matchesBulkSearch(row, filters.query)
