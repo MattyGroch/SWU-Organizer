@@ -12,7 +12,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 
-import { buildPriceTable } from './lib/catalog.mjs';
+import { buildPriceTable, eventPriceTable, sharedFoilPrices } from './lib/catalog.mjs';
 
 const NODE_MAJOR = Number(process.versions.node.split('.')[0]);
 if (NODE_MAJOR < 18) {
@@ -110,6 +110,12 @@ async function fetchWithRetry(url) {
     return eventRows.get(promoSet);
   };
 
+  // Every event feed, to spot a foil price upstream gave to one card's rows from several.
+  const eventSets = [...new Set(sets.flatMap((s) => s.eventPromoSets))];
+  const sharedFoil = sharedFoilPrices(
+    new Map(await Promise.all(eventSets.map(async (e) => [e, await eventRowsOf(e)]))),
+  );
+
   for (const { key, promoSet, eventPromoSets, catalogFile, pricesFile } of sets) {
     process.stdout.write(`→ ${key} prices … `);
     try {
@@ -121,10 +127,14 @@ async function fetchWithRetry(url) {
       }
       if (eventPromoSets.length && catalogFile) {
         const catalog = JSON.parse(await fs.readFile(path.join(OUT_DIR, catalogFile), 'utf8'));
-        const nums = new Set(catalog.cards.flatMap((c) => c.printings.map((p) => p.num)));
         for (const eventSet of eventPromoSets) {
-          const table = buildPriceTable(await eventRowsOf(eventSet), eventSet);
-          for (const [num, price] of Object.entries(table)) if (nums.has(num)) prices[num] = price;
+          const table = eventPriceTable(
+            await eventRowsOf(eventSet),
+            eventSet,
+            catalog.cards,
+            sharedFoil,
+          );
+          Object.assign(prices, table);
         }
       }
       const outPath = path.join(OUT_DIR, pricesFile);

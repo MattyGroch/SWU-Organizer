@@ -1,6 +1,13 @@
 import { promoArtOptions, shownArtNumber } from '~/domain/artSelection';
-import { variantHotkey, variantLabel, variantShortLabel, type Printing } from '~/domain/catalog';
+import {
+  promoParts,
+  variantHotkey,
+  variantLabel,
+  variantShortLabel,
+  type Printing,
+} from '~/domain/catalog';
 import type { OwnedCounts } from '~/domain/ownership';
+import { formatUsd } from '~/ui/format';
 
 import styles from './VariantStrip.module.css';
 
@@ -11,6 +18,8 @@ type Props = {
   cardName: string;
   /** Absent when read-only: the counts show without the steppers. */
   onAdjust?: (printing: Printing, delta: number) => void;
+  /** Market price by printing number, for the tooltip of a multi-event promo. */
+  prices?: ReadonlyMap<string, number>;
   /** The promo picture chosen for the binder pocket, if any. */
   promoArt?: string;
   /** Picks the promo picture; `undefined` is the default. Without it, no picker shows. */
@@ -36,6 +45,7 @@ export function VariantStrip({
   counts,
   cardName,
   onAdjust,
+  prices,
   promoArt,
   onChoosePromoArt,
 }: Props) {
@@ -49,6 +59,9 @@ export function VariantStrip({
         const digit = variantHotkey(printing.variant);
         const artOptions = onChoosePromoArt ? promoArtOptions(printing) : [];
         const artIndex = artOptions.indexOf(shownArtNumber(printing, promoArt));
+        const shown = artOptions[artIndex];
+        const shownSet = shown === undefined ? undefined : promoParts(shown)?.set;
+        const shownPrice = shown === undefined ? undefined : prices?.get(shown);
         const badge = (
           <>
             <span className={styles.digit} aria-hidden="true">
@@ -61,6 +74,7 @@ export function VariantStrip({
             {artOptions.length > 1 && (
               <span className={styles.artIndex} aria-hidden="true">
                 {artIndex + 1}/{artOptions.length}
+                {shownSet && ` · ${shownSet}`}
               </span>
             )}
             <span className={styles.count} data-zero={owned === 0}>
@@ -102,7 +116,9 @@ export function VariantStrip({
                   onChoosePromoArt(next === printing.num ? undefined : next);
                 }}
                 aria-label={`${label} art ${artIndex + 1} of ${artOptions.length} for ${cardName}, ${owned} in binder. Show the next promo art.`}
-                title={`Showing ${artOptions[artIndex]} — click for the next promo art`}
+                title={`Showing ${artOptions[artIndex]}${
+                  shownPrice === undefined ? '' : ` (${formatUsd(shownPrice)})`
+                } — click for the next promo art`}
               >
                 {badge}
               </button>

@@ -198,6 +198,7 @@ export function SelectedCardPanel({
         counts={pocket}
         cardName={card.Name}
         onAdjust={onAdjustPrinting}
+        prices={set.prices}
         promoArt={promoArt}
         onChoosePromoArt={onChoosePromoArt}
       />

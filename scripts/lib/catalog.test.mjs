@@ -5,6 +5,8 @@ import {
   attachPromos,
   artUrl,
   buildPriceTable,
+  eventPriceTable,
+  sharedFoilPrices,
   buildSetCatalog,
   eventPromoVariant,
   isEventPromoSet,
@@ -282,6 +284,69 @@ describe('buildPriceTable', () => {
       printing('T01', 'Normal', { Type: 'Force Token', MarketPrice: '1.00' }),
     ]);
     expect(prices).toEqual({ '059': 0.05 });
+  });
+});
+
+describe('eventPriceTable', () => {
+  const rows = [
+    printing('95', 'GC Black Pack', { MarketPrice: '48.33', FoilPrice: '65.11' }),
+    printing('96', 'GC Black Pack', { MarketPrice: '2.00' }),
+  ];
+  const catalog = [
+    {
+      printings: [
+        { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+        { num: 'P25-95F', variant: 'promo-foil', aliases: ['G25-2F'] },
+      ],
+    },
+  ];
+
+  it('keeps a printing priced under its own number and each of its aliases', () => {
+    const gifts = [printing('2', 'Gift Box', { MarketPrice: '0.52', FoilPrice: '3.00' })];
+    expect(eventPriceTable(rows, 'P25', catalog)).toEqual({ 'P25-95': 48.33, 'P25-95F': 65.11 });
+    expect(eventPriceTable(gifts, 'G25', catalog)).toEqual({ 'G25-2': 0.52, 'G25-2F': 3 });
+  });
+
+  it('drops numbers no printing or alias in the catalog has', () => {
+    expect(eventPriceTable(rows, 'P25', catalog)).not.toHaveProperty('P25-96');
+  });
+});
+
+describe('shared foil prices', () => {
+  const tournament = printing('95', 'GC Black Pack', {
+    Name: 'Darth Sidious',
+    MarketPrice: '48.33',
+    FoilPrice: '65.11',
+    LowFoilPrice: '40.28',
+  });
+  const gift = printing('2', 'Gift Box', {
+    Name: 'Darth Sidious',
+    MarketPrice: '0.52',
+    FoilPrice: '65.11',
+    LowFoilPrice: '0.19',
+  });
+  const shared = sharedFoilPrices(
+    new Map([
+      ['P25', [tournament]],
+      ['G25', [gift]],
+    ]),
+  );
+
+  it('finds a foil price carried by one card across event sets', () => {
+    expect(shared.size).toBe(1);
+    expect(sharedFoilPrices(new Map([['P25', [tournament]]])).size).toBe(0);
+  });
+
+  it("uses a row's own foil low when the shared price is far above it", () => {
+    expect(buildPriceTable([gift], 'G25', shared)['G25-2F']).toBe(0.19);
+  });
+
+  it('keeps a shared price that its own foil low backs up', () => {
+    expect(buildPriceTable([tournament], 'P25', shared)['P25-95F']).toBe(65.11);
+  });
+
+  it('leaves an unshared foil price alone', () => {
+    expect(buildPriceTable([gift], 'G25')['G25-2F']).toBe(65.11);
   });
 });
 

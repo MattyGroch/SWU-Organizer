@@ -59,3 +59,42 @@ describe('displayCards', () => {
     expect(displayCards([set], new Map(), 8)).toEqual([]);
   });
 });
+
+describe('displayCards with multi-event promos', () => {
+  const sidious: CatalogCard = {
+    base: 9,
+    name: 'Sidious',
+    aspects: [],
+    printings: [
+      { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+      { num: 'P25-95F', variant: 'promo-foil', aliases: ['G25-2F'] },
+    ],
+  };
+  const promoSet = {
+    setKey: SET,
+    cardsByBase: new Map([[9, sidious]]),
+    prices: new Map([
+      ['P25-95', 48],
+      ['P25-95F', 65],
+      ['G25-2', 0.5],
+      ['G25-2F', 3],
+    ]),
+  } as unknown as LoadedSet;
+  const own = new Map([[SET, new Map([[9, owned({ promo: 1, 'promo-foil': 1 })]])]]);
+
+  it('prices the promo chosen for the binder, foil twin included', () => {
+    const out = displayCards([promoSet], own, 8, { [`${SET}:9`]: 'G25-2' });
+    expect(out.map((d) => [d.printing.variant, d.price, d.promoNum])).toEqual([
+      ['promo-foil', 3, 'G25-2'],
+      ['promo', 0.5, 'G25-2'],
+    ]);
+  });
+
+  it('leaves the promo out when none is chosen, instead of ranking the wrong one', () => {
+    expect(displayCards([promoSet], own, 8)).toEqual([]);
+  });
+
+  it('ignores a choice that is not one of the promo numbers', () => {
+    expect(displayCards([promoSet], own, 8, { [`${SET}:9`]: 'X1-1' })).toEqual([]);
+  });
+});

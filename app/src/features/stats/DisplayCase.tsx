@@ -29,7 +29,7 @@ function DisplayItem({ item }: { item: DisplayCard }) {
   const { card, printing, setKey } = item;
   // The art the binder would show for just this printing: foil siblings share the picture.
   const choice = selectArtPrinting(card, { total: 1, byVariant: { [printing.variant]: 1 } });
-  const artNumber = shownArtNumber(choice.printing, undefined);
+  const artNumber = shownArtNumber(choice.printing, item.promoNum);
   const { src, state } = useCardImage(artUrl(setKey, artNumber));
   const showArt = state === 'ready' && !!src;
   const rotated = isLandscapeArt(card.type);
