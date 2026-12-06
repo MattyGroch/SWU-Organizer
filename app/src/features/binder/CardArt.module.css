@@ -1,0 +1,9 @@
+/* The portrait slot a card picture fills. Overflow is clipped so a turned, slightly
+   overscaled landscape card trims border, not art. */
+.frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 5 / 7;
+  background: var(--color-surface-raised);
+}

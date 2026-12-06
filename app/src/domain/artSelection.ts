@@ -1,4 +1,5 @@
 import {
+  artUrl,
   isFoilPrinting,
   printingNumbers,
   variantAxes,
@@ -7,6 +8,7 @@ import {
   type Treatment,
 } from './catalog';
 import { VALUE_ORDER, type OwnedCounts } from './ownership';
+import type { SetKey } from './types';
 
 /**
  * Which printing's artwork represents a binder slot.
@@ -51,7 +53,7 @@ export function shownArtNumber(printing: Printing, chosen: string | undefined): 
  * pockets are portrait, so these cards get turned 90° counter-clockwise to fit, and the
  * app renders them the same way round as they physically sit in the pages.
  *
- * A Leader's *back* (its deployed side) is portrait, but only fronts are ever shown.
+ * A Leader's *back* (its deployed side) is portrait (1120x1560); see `resolveArt`.
  */
 export function isLandscapeArt(type: string | undefined): boolean {
   const normalized = (type ?? '').trim().toLowerCase();
@@ -121,4 +123,37 @@ export function selectArtPrinting(card: CatalogCard, counts: OwnedCounts): ArtCh
   const fullFoil = foil && FULL_FOIL_TREATMENTS.has(bestTreatment);
 
   return { printing: ownedCandidate ?? candidates[0] ?? fallback, owned: true, foil, fullFoil };
+}
+
+export type ResolvedArt = {
+  url: string;
+  /** True when the picture is landscape and must be turned 90° to fill a portrait slot. */
+  rotated: boolean;
+  /** True when `url` is a Leader's portrait back rather than its front. */
+  back: boolean;
+};
+
+/**
+ * The picture to show for a printing, and whether it needs turning.
+ *
+ * With `preferBack`, a double-sided Leader shows its portrait back, which fills a portrait
+ * slot without rotating. Everything else — Bases, which have no back, and Leaders not
+ * flagged double-sided — shows the front, turned if it is landscape.
+ */
+export function resolveArt(input: {
+  setKey: SetKey;
+  num: string;
+  type: string | undefined;
+  doubleSided?: boolean;
+  preferBack: boolean;
+}): ResolvedArt {
+  const isLeader = (input.type ?? '').trim().toLowerCase() === 'leader';
+  if (input.preferBack && isLeader && input.doubleSided) {
+    return { url: artUrl(input.setKey, input.num, { back: true }), rotated: false, back: true };
+  }
+  return {
+    url: artUrl(input.setKey, input.num),
+    rotated: isLandscapeArt(input.type),
+    back: false,
+  };
 }

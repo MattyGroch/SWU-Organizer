@@ -150,6 +150,7 @@ describe('artUrl', () => {
     // Proxied rather than pointed straight at cdn.swu-db.com: that bucket sends no CORS
     // header, so the browser blocks the fetch and a canvas could not read the pixels.
     expect(artUrl('SOR', '059')).toBe('/card-art/SOR/059.png');
+    expect(artUrl('SOR', '005', { back: true })).toBe('/card-art/SOR/005-b.png');
   });
 });
 
@@ -324,9 +325,7 @@ describe('printingForNumber', () => {
   });
 
   it('reads promo numbers in their own set, aliases included', () => {
-    expect(printingForNumber(printings, { number: 15, promoSet: 'SECOP' })?.variant).toBe(
-      'promo',
-    );
+    expect(printingForNumber(printings, { number: 15, promoSet: 'SECOP' })?.variant).toBe('promo');
     expect(printingForNumber(printings, { number: 14, promoSet: 'P26' })?.variant).toBe('promo');
     expect(printingForNumber(printings, { number: 15 })).toBeUndefined();
   });

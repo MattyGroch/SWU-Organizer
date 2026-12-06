@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CatalogCard } from './catalog';
 import { indexOwnership, type OwnedCounts } from './ownership';
-import { hasOwnArtwork, isLandscapeArt, selectArtPrinting } from './artSelection';
+import { hasOwnArtwork, isLandscapeArt, resolveArt, selectArtPrinting } from './artSelection';
 
 /** A LOF card with the full seven-printing run. */
 const adiGallia: CatalogCard = {
@@ -273,5 +273,47 @@ describe('selectArtPrinting with promos', () => {
     );
     expect(choice.printing.num).toBe('453');
     expect(choice.foil).toBe(false);
+  });
+});
+
+describe('resolveArt', () => {
+  const leader = { setKey: 'SOR' as const, num: '005', type: 'Leader', doubleSided: true };
+
+  it("shows a double-sided leader's portrait back, unrotated, when preferred", () => {
+    expect(resolveArt({ ...leader, preferBack: true })).toEqual({
+      url: '/card-art/SOR/005-b.png',
+      rotated: false,
+      back: true,
+    });
+  });
+
+  it('shows the front, turned, when the back is not preferred', () => {
+    expect(resolveArt({ ...leader, preferBack: false })).toEqual({
+      url: '/card-art/SOR/005.png',
+      rotated: true,
+      back: false,
+    });
+  });
+
+  it('keeps the front for a leader not flagged double-sided', () => {
+    const art = resolveArt({ ...leader, doubleSided: undefined, preferBack: true });
+    expect(art).toMatchObject({ url: '/card-art/SOR/005.png', rotated: true, back: false });
+  });
+
+  it('never uses a back for bases, and does not turn portrait cards', () => {
+    expect(resolveArt({ ...leader, type: 'Base', preferBack: true })).toMatchObject({
+      back: false,
+      rotated: true,
+    });
+    expect(resolveArt({ ...leader, type: 'Unit', preferBack: true })).toMatchObject({
+      back: false,
+      rotated: false,
+    });
+  });
+
+  it('puts the back suffix on a promo number too', () => {
+    expect(resolveArt({ ...leader, num: 'SOROP-015', preferBack: true }).url).toBe(
+      '/card-art/SOROP/015-b.png',
+    );
   });
 });

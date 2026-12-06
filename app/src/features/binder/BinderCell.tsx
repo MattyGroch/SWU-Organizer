@@ -1,5 +1,5 @@
-import { artUrl, type CatalogCard } from '~/domain/catalog';
-import { isLandscapeArt, selectArtPrinting, shownArtNumber } from '~/domain/artSelection';
+import type { CatalogCard } from '~/domain/catalog';
+import { selectArtPrinting, shownArtNumber } from '~/domain/artSelection';
 import {
   binderCount,
   pocketCounts,
@@ -16,7 +16,7 @@ import { releaseFoilLight, trackFoilLight } from './foilLight';
 import styles from './BinderCell.module.css';
 import { pocketDeckNames, pocketDecksTitle } from './deckHolds';
 import { RarityBadge } from './RarityBadge';
-import { useCardImage } from './useCardImage';
+import { useCardArt } from './useCardImage';
 
 type Props = {
   colIndex: number;
@@ -71,7 +71,13 @@ export function BinderCell({
   // The slot shows its pocket only: bulk-box copies live in the List and Bulk pages.
   const choice = catalogCard ? selectArtPrinting(catalogCard, pocket) : undefined;
   const artNumber = choice ? shownArtNumber(choice.printing, promoArt) : undefined;
-  const { src, state } = useCardImage(artNumber ? artUrl(setKey, artNumber) : undefined);
+  const art = useCardArt({
+    setKey,
+    num: artNumber,
+    type: card.Type,
+    doubleSided: catalogCard?.doubleSided,
+  });
+  const { src, state } = art;
 
   const onHand = pocket.total;
   const inBinder = binderCount(onHand, quota);
@@ -82,7 +88,8 @@ export function BinderCell({
   const light = isLightFill(card.Aspects);
   const showArt = state === 'ready' && src;
   // Leaders and Bases are printed landscape; they sit turned sideways in a binder pocket.
-  const rotated = isLandscapeArt(card.Type);
+  // A Leader's portrait back needs no turning.
+  const rotated = art.rotated;
   const isFoil = !!choice?.foil && !pocketEmpty;
 
   const deckNames = pocketDeckNames(decks);
@@ -133,7 +140,8 @@ export function BinderCell({
             fortification={card.Traits?.includes('FORTIFICATION') ?? false}
             number={card.Number}
             artNumber={showArt ? artNumber : undefined}
-            fullFoil={!!choice?.fullFoil}
+            // A Leader's back has no mask measured for it: foil it edge to edge.
+            fullFoil={!!choice?.fullFoil || art.back}
           />
         )}
 
