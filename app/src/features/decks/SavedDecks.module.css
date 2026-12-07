@@ -97,6 +97,11 @@
   white-space: nowrap;
 }
 
+.nonLegal {
+  color: var(--color-warning-fg);
+  cursor: help;
+}
+
 .status {
   display: flex;
   flex-wrap: wrap;

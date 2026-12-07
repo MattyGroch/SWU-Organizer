@@ -1,7 +1,14 @@
 import { cardKey, parseCardKey, requiredCounts, type OwnedLookup } from '~/domain/deckBuild';
 import type { DeckCardRef, DeckContents } from '~/domain/deckContents';
 import type { DeckRole, DeckLookupSet, DeckRowWithNeed } from '~/domain/decklist';
-import { FORMAT_RULES, type PlayFormat } from '~/domain/deckLegality';
+import { allCardRefs } from '~/domain/deckContents';
+import {
+  buildCardPool,
+  FORMAT_RULES,
+  isLegalIn,
+  type CardPool,
+  type PlayFormat,
+} from '~/domain/deckLegality';
 import { deckFormat, type PreconLoan } from '~/domain/decks';
 import type { SetKey } from '~/domain/types';
 
@@ -168,6 +175,45 @@ export function sideboardNeeded(
   owned: OwnedLookup,
 ): number {
   return cardsNeeded(contents, owned, true) - cardsNeeded(contents, owned);
+}
+
+const poolCache = new WeakMap<Map<SetKey, DeckLookupSet>, CardPool>();
+
+function poolFor(lookup: Map<SetKey, DeckLookupSet>): CardPool {
+  let pool = poolCache.get(lookup);
+  if (!pool) {
+    pool = buildCardPool(
+      [...lookup].map(([setKey, set]) => ({ setKey, baseCards: set.baseCards })),
+    );
+    poolCache.set(lookup, pool);
+  }
+  return pool;
+}
+
+/**
+ * True when the deck holds a card that is not legal in its own saved format: today, a Premier deck
+ * with a card that has rotated out. Nothing is reclassified or saved; the deck keeps its format
+ * and is only flagged, so it matches what the editor reports.
+ */
+export function hasNonLegalCards(
+  deck: DeckContents & { format?: PlayFormat },
+  lookup: Map<SetKey, DeckLookupSet>,
+  today?: Date,
+): boolean {
+  const format = deckFormat(deck);
+  const pool = poolFor(lookup);
+  return allCardRefs(deck).some((ref) => {
+    const card = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
+    return (
+      card !== undefined &&
+      !isLegalIn(
+        format,
+        { name: card.Name, subtitle: card.Subtitle, setKey: ref.setKey },
+        pool,
+        today,
+      )
+    );
+  });
 }
 
 export function formatLabel(deck: DeckContents & { format?: PlayFormat }): string {

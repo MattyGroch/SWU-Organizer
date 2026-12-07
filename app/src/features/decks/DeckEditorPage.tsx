@@ -28,6 +28,7 @@ import {
   buildCardPool,
   checkDeckLegality,
   FORMAT_RULES,
+  isLegalIn,
   isPlayFormat,
   PLAY_FORMATS,
   type PlayFormat,
@@ -156,6 +157,13 @@ export function DeckEditor({
     () => checkDeckLegality(rows, draft.format, pool),
     [rows, draft.format, pool],
   );
+  const illegalIn = (ref: DeckCardRef) => {
+    const c = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
+    return (
+      c !== undefined &&
+      !isLegalIn(draft.format, { name: c.Name, subtitle: c.Subtitle, setKey: ref.setKey }, pool)
+    );
+  };
   const aspects = useMemo(() => deckAspects(draft.contents, lookup), [draft.contents, lookup]);
 
   const saved = draftOf(deck);
@@ -275,6 +283,7 @@ export function DeckEditor({
           label={draft.format === 'twinSuns' ? 'Leader 1' : 'Leader'}
           card={card(draft.contents.leader)}
           refCard={draft.contents.leader}
+          notLegal={illegalIn(draft.contents.leader)}
           owned={owned}
           onChange={() => chooseFor('leader', 0)}
         />
@@ -283,6 +292,7 @@ export function DeckEditor({
             label="Leader 2"
             card={draft.contents.secondLeader && card(draft.contents.secondLeader)}
             refCard={draft.contents.secondLeader}
+            notLegal={!!draft.contents.secondLeader && illegalIn(draft.contents.secondLeader)}
             owned={owned}
             onChange={() => chooseFor('leader', 1)}
             onRemove={
@@ -294,6 +304,7 @@ export function DeckEditor({
           label="Base"
           card={card(draft.contents.base)}
           refCard={draft.contents.base}
+          notLegal={illegalIn(draft.contents.base)}
           owned={owned}
           onChange={() => chooseFor('base')}
         />
@@ -307,6 +318,7 @@ export function DeckEditor({
         lookup={lookup}
         owned={owned}
         copyLimit={copyLimit}
+        illegalIn={illegalIn}
         onCount={(ref, delta) => edit((c) => addToZone(c, 'main', ref, delta))}
         onMove={(ref) => edit((c) => moveCard(c, 'main', ref))}
       />
@@ -318,6 +330,7 @@ export function DeckEditor({
         lookup={lookup}
         owned={owned}
         copyLimit={copyLimit}
+        illegalIn={illegalIn}
         onCount={(ref, delta) => edit((c) => addToZone(c, 'side', ref, delta))}
         onMove={(ref) => edit((c) => moveCard(c, 'side', ref))}
       />
@@ -372,6 +385,16 @@ export function DeckEditor({
             ))}
           </select>
         </label>
+        {draft.format === 'premier' && legality.issues.some((i) => i.code === 'rotated') && (
+          <button
+            type="button"
+            className={styles.secondary}
+            title="Cards in this deck have rotated out of Premier."
+            onClick={() => setDraft({ ...draft, format: 'eternal' })}
+          >
+            Switch to Eternal
+          </button>
+        )}
       </header>
 
       {narrow && (
@@ -452,6 +475,7 @@ function Slot({
   label,
   card,
   refCard,
+  notLegal,
   owned,
   onChange,
   onRemove,
@@ -459,6 +483,8 @@ function Slot({
   label: string;
   card: Card | undefined;
   refCard: { setKey: SetKey; baseNumber: number } | undefined;
+  /** The card is not legal in the deck's format. */
+  notLegal?: boolean;
   owned: OwnedLookup;
   onChange: () => void;
   onRemove?: () => void;
@@ -484,6 +510,7 @@ function Slot({
               {card.Subtitle}
             </span>
             {have === 0 && <span className={styles.unowned}>not owned</span>}
+            {notLegal && <span className={styles.notLegal}>not legal</span>}
           </span>
         </span>
       ) : (
@@ -511,6 +538,7 @@ function ZoneList({
   lookup,
   owned,
   copyLimit,
+  illegalIn,
   onCount,
   onMove,
 }: {
@@ -521,6 +549,7 @@ function ZoneList({
   lookup: Map<SetKey, DeckLookupSet>;
   owned: OwnedLookup;
   copyLimit: (card: Card | undefined) => number;
+  illegalIn: (ref: DeckCardRef) => boolean;
   onCount: (ref: DeckCardRef, delta: 1 | -1) => void;
   onMove: (ref: DeckCardRef) => void;
 }) {
@@ -562,7 +591,11 @@ function ZoneList({
                 const have = owned(ref.setKey, ref.baseNumber);
                 const name = c?.Name ?? `#${ref.baseNumber}`;
                 return (
-                  <li key={`${ref.setKey}:${ref.baseNumber}`} className={styles.line}>
+                  <li
+                    key={`${ref.setKey}:${ref.baseNumber}`}
+                    className={styles.line}
+                    data-not-legal={illegalIn(ref) || undefined}
+                  >
                     <CostBadge cost={c?.Cost} className={styles.lineCost} />
                     <span className={styles.lineAspects}>
                       <AspectIcons aspects={c?.Aspects} />
@@ -578,6 +611,7 @@ function ZoneList({
                         />
                         {c?.Subtitle ? `${c.Subtitle} · ` : ''}
                         {ref.setKey}
+                        {illegalIn(ref) && <span className={styles.notLegal}> · not legal</span>}
                         {have < ref.count && (
                           <span className={styles.unowned}>
                             {' '}

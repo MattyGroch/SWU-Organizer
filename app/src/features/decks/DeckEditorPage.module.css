@@ -284,6 +284,18 @@
   font-size: var(--font-size-sm);
 }
 
+.notLegal {
+  color: var(--color-warning-fg);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.line[data-not-legal] {
+  border-left: 3px solid var(--color-warning-fg);
+  padding-left: var(--space-2);
+  background: color-mix(in srgb, var(--color-warning-fg) 10%, transparent);
+}
+
 .unowned {
   color: var(--color-warning-fg);
   font-size: var(--font-size-xs);

@@ -42,6 +42,7 @@ import {
   contentsToRows,
   deckAspects,
   formatLabel,
+  hasNonLegalCards,
   type OwnedLookup,
 } from './deckRows';
 import styles from './SavedDecks.module.css';
@@ -727,7 +728,33 @@ function SavedDeckItem({
           </button>
         )}
 
-        <span className={styles.format}>{formatLabel(deck)}</span>
+        {deck.precon ? (
+          // A sealed precon cannot be edited, so rotation simply moves it to Eternal.
+          <span
+            className={styles.format}
+            title={
+              hasNonLegalCards(deck, lookup)
+                ? 'Its cards have rotated out of Premier, so it plays as Eternal.'
+                : undefined
+            }
+          >
+            {hasNonLegalCards(deck, lookup) ? 'Eternal' : formatLabel(deck)}
+          </span>
+        ) : (
+          <span className={styles.format}>
+            {formatLabel(deck)}
+            {hasNonLegalCards(deck, lookup) && (
+              <span
+                className={styles.nonLegal}
+                role="img"
+                aria-label="Contains non-legal cards"
+                title="Contains non-legal cards"
+              >
+                {' ⚠'}
+              </span>
+            )}
+          </span>
+        )}
 
         <span className={styles.status}>
           <StatusText deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />

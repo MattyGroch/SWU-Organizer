@@ -10,6 +10,7 @@ import {
   contentsToRows,
   deckAspects,
   formatLabel,
+  hasNonLegalCards,
   orderDeckRows,
   sideboardNeeded,
 } from './deckRows';
@@ -234,5 +235,30 @@ describe('a card listed in both main deck and sideboard', () => {
       ['sideboard', 0, 1],
     ]);
     expect(sideboardNeeded(d, owned)).toBe(1);
+  });
+});
+
+describe('hasNonLegalCards', () => {
+  const card = (Name: string) => ({ Name }) as Card;
+  const lookup = new Map([
+    ['SOR', { byNumber: new Map([[1, card('Old Card')]]), baseCards: [card('Old Card')] }],
+    ['LAW', { byNumber: new Map([[2, card('New Card')]]), baseCards: [card('New Card')] }],
+  ]);
+  const before = new Date(2026, 1, 1);
+  const after = new Date(2026, 5, 1);
+  const old = { setKey: 'SOR', baseNumber: 1, count: 1 };
+  const fresh = { setKey: 'LAW', baseNumber: 2, count: 1 };
+
+  it('flags a Premier deck with rotated cards, only once rotation is in force', () => {
+    const d = deck({ mainDeck: [old] });
+    expect(hasNonLegalCards(d, lookup, before)).toBe(false);
+    expect(hasNonLegalCards(d, lookup, after)).toBe(true);
+  });
+
+  it('leaves the saved format alone and does not flag legal or Eternal decks', () => {
+    const legal = deck({ leader: fresh, base: fresh, mainDeck: [fresh] });
+    expect(hasNonLegalCards(legal, lookup, after)).toBe(false);
+    const eternal = { ...deck({ mainDeck: [old] }), format: 'eternal' as const };
+    expect(hasNonLegalCards(eternal, lookup, after)).toBe(false);
   });
 });
