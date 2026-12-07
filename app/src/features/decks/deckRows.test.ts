@@ -9,6 +9,7 @@ import {
   cardsNeeded,
   contentsToRows,
   deckAspects,
+  deckLegalityErrors,
   formatLabel,
   hasNonLegalCards,
   orderDeckRows,
@@ -260,5 +261,50 @@ describe('hasNonLegalCards', () => {
     expect(hasNonLegalCards(legal, lookup, after)).toBe(false);
     const eternal = { ...deck({ mainDeck: [old] }), format: 'eternal' as const };
     expect(hasNonLegalCards(eternal, lookup, after)).toBe(false);
+  });
+});
+
+describe('deckLegalityErrors', () => {
+  const after = new Date(2026, 5, 1);
+  const cards = new Map<number, Card>();
+  for (let n = 1; n <= 60; n++) cards.set(n, { Name: `Card ${n}`, Set: 'LAW' } as Card);
+  const lookup = new Map([['LAW', { byNumber: cards, baseCards: [...cards.values()] }]]);
+  const at = (n: number, count = 1) => ({ setKey: 'LAW', baseNumber: n, count });
+  /** A legal Premier deck: a leader, a base and 50 distinct main-deck cards. */
+  const legal = (): SavedDeck =>
+    deck({
+      leader: at(1),
+      base: at(2),
+      mainDeck: Array.from({ length: 50 }, (_, i) => at(10 + i)),
+      sideboard: [],
+    });
+
+  it('is empty for a legal deck', () => {
+    expect(deckLegalityErrors(legal(), lookup, after)).toEqual([]);
+  });
+
+  it('reports too few cards', () => {
+    const short = { ...legal(), mainDeck: legal().mainDeck.slice(0, 40) };
+    expect(deckLegalityErrors(short, lookup, after)).toEqual([
+      'Premier needs at least 50 cards in the main deck — this deck has 40.',
+    ]);
+  });
+
+  it('reports a copy limit across the main deck and sideboard', () => {
+    const over = {
+      ...legal(),
+      mainDeck: [at(10, 3), ...legal().mainDeck.slice(1)],
+      sideboard: [at(10)],
+    };
+    expect(deckLegalityErrors(over, lookup, after)).toEqual([
+      'Card 10 appears 4× — the limit is 3.',
+    ]);
+  });
+
+  it('judges the deck by its own saved format, and leaves out warnings', () => {
+    const big = { ...legal(), sideboard: Array.from({ length: 12 }, (_, i) => at(3 + i)) };
+    expect(deckLegalityErrors(big, lookup, after)).toEqual([]);
+    const twoLeaders = { ...legal(), format: 'twinSuns' as const };
+    expect(deckLegalityErrors(twoLeaders, lookup, after).join(' ')).toContain('exactly 2 leaders');
   });
 });
