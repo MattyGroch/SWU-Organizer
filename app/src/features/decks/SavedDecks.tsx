@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   cardKey,
@@ -41,6 +41,7 @@ import {
   sideboardNeeded,
   contentsToRows,
   deckAspects,
+  deckLegalityErrors,
   formatLabel,
   hasNonLegalCards,
   type OwnedLookup,
@@ -654,6 +655,16 @@ function SavedDeckItem({
   const sideNeeded = sideboardNeeded(deck, owned);
   const rows = expanded ? contentsToRows(deck, lookup, owned, preconTotals(library, deck.id)) : [];
   const panelId = `deck-${deck.id}`;
+  const problems = useMemo(
+    () => (deck.precon ? [] : deckLegalityErrors(deck, lookup)),
+    [deck, lookup],
+  );
+  const notLegalText =
+    problems.length === 0
+      ? ''
+      : `Not legal for ${formatLabel(deck)}: ${problems.slice(0, 3).join(' ')}${
+          problems.length > 3 ? ` (+${problems.length - 3} more)` : ''
+        }`;
 
   async function copyMissing() {
     const list = formatMissingCardsList(
@@ -743,12 +754,12 @@ function SavedDeckItem({
         ) : (
           <span className={styles.format}>
             {formatLabel(deck)}
-            {hasNonLegalCards(deck, lookup) && (
+            {notLegalText && (
               <span
                 className={styles.nonLegal}
                 role="img"
-                aria-label="Contains non-legal cards"
-                title="Contains non-legal cards"
+                aria-label={notLegalText}
+                title={notLegalText}
               >
                 {' ⚠'}
               </span>

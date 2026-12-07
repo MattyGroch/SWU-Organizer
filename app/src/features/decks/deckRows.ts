@@ -4,6 +4,7 @@ import type { DeckRole, DeckLookupSet, DeckRowWithNeed } from '~/domain/decklist
 import { allCardRefs } from '~/domain/deckContents';
 import {
   buildCardPool,
+  checkDeckLegality,
   FORMAT_RULES,
   isLegalIn,
   type CardPool,
@@ -214,6 +215,23 @@ export function hasNonLegalCards(
       )
     );
   });
+}
+
+/**
+ * Every rule the deck breaks in its own saved format, as the messages the editor shows: too few
+ * cards, a copy limit, the wrong number of leaders or bases, and cards that rotated out or are
+ * suspended. Empty when the deck is legal. Warnings (such as a long sideboard) are not included.
+ * Only the cards' identities matter here, so ownership is ignored.
+ */
+export function deckLegalityErrors(
+  deck: DeckContents & { format?: PlayFormat },
+  lookup: Map<SetKey, DeckLookupSet>,
+  today?: Date,
+): string[] {
+  const rows = contentsToRows(deck, lookup, () => 0);
+  return checkDeckLegality(rows, deckFormat(deck), poolFor(lookup), today)
+    .issues.filter((issue) => issue.severity === 'error')
+    .map((issue) => issue.message);
 }
 
 export function formatLabel(deck: DeckContents & { format?: PlayFormat }): string {

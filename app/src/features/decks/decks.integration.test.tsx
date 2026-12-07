@@ -163,9 +163,12 @@ describe('decks tab, end to end', () => {
     // 3 Death Troopers wanted, 1 owned.
     expect(within(item).getByText('need 2 to buy')).toBeInTheDocument();
     // The fixture is Spark of Rebellion cards, which have rotated out of Premier, so auto-detect
-    // saves it as Eternal, where every card is legal and nothing is flagged.
+    // saves it as Eternal, where every card is legal. It is still flagged, with the reason in the
+    // tooltip: the list is far short of 50 cards.
     expect(within(item).getByText('Eternal')).toBeInTheDocument();
-    expect(within(item).queryByLabelText('Contains non-legal cards')).not.toBeInTheDocument();
+    expect(
+      within(item).getByLabelText(/^Not legal for Eternal: .*at least 50 cards/),
+    ).toBeInTheDocument();
     // Saving closes the Import popup.
     expect(screen.queryByRole('dialog', { name: 'Import a decklist' })).not.toBeInTheDocument();
   });
