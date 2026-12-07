@@ -9,12 +9,13 @@ Live at **[swu.mattyflix.com](https://swu.mattyflix.com)** (sign-in is limited t
 - **Binder view** — every set laid out as binder spreads, with real card art, the playset count in each pocket, and a foil mark on foil copies. Leaders and Bases sit sideways, as they do in a pocket.
 - **Every printing tracked** — Normal, Foil, Hyperspace, Hyperspace Foil, Promo, Promo Foil, Showcase, Prestige, Prestige Foil and Prestige Serialized are counted separately, and the binder shows the most premium copy you own.
 - **Fast filing** — keyboard-first: `+`/`−` for a card, `1`–`8` (then `9` and `0` for the promos) for a specific printing, arrows to move, `/` to search across every set. Press `?` in the app for the full list.
-- **Decks** — paste a decklist (swudb JSON, Melee, picklist or plain text) to check it against your collection and its format's rules (Premier, Twin Suns). Save it, then construct it with a pick list in binder order; deconstruct puts the same printings back. A deck can be partly built, flagged with what's missing and whether you own it elsewhere.
+- **Decks** — paste a decklist (swudb JSON, Melee, picklist or plain text) to check it against your collection and its format's rules (Premier, Eternal, Twin Suns). Save it, then construct it with a pick list in binder order; deconstruct puts the same printings back. A deck can be partly built, flagged with what's missing and whether you own it elsewhere.
 - **Precons** — owned precon decks count toward your collection and show in My decks. They stay sealed unless a deck you are building needs a card only a precon has; take it and the precon is marked as missing it, then rebuilt when that deck is put away.
 - **Card scanner** — point a phone at a card: it is recognised from the card art (every printing, including Hyperspace and Leader backs, ~99% on the right card and treatment) and either queued for your collection or looked up in your binder. It knows when a binder pocket is already full — "add to bulk" — and when a better printing should bump a weaker copy out.
 - **Intake** — a review queue for cards entering the collection (scanned cards, or a deck bought built): check each copy's printing before it counts.
 - **Put away** — after you commit an intake batch, a guided walk-through (it can read each step aloud) takes the cards to their binder pockets, sorted into piles, and sets aside the ones that need a decision.
-- **Stats** — collection value and progress, per set and per printing, plus pack math for what opening packs is expected to yield.
+- **Stats** — collection value and progress, per set and per printing, plus pack math for what opening packs is expected to yield, and a display case that shows off your best cards.
+- **Share link** — from the account menu, create a read-only link to your binders, list, bulk box and stats. Anyone with it can look, no sign-in needed; it shows the collection as it is now, hidden sets stay hidden, and you can revoke it.
 - **Bulk edit, import and backup** — fill or clear whatever the filters show; import SW-Unlimited, SWUDB or Hyperspace Vault exports; download a full backup (decks included) and restore it with add / only-missing / keep-higher / replace options.
 - **Cloud sync** — sign in with Google to keep every device in step; offline changes sync later, and edits on two devices merge.
 - **Works on a phone, and offline** — on small screens the binder becomes a searchable list with the selected card's controls at hand. Add it to your home screen to install it as an app; after one visit it opens, and scans, without a connection.
@@ -30,6 +31,7 @@ Live at **[swu.mattyflix.com](https://swu.mattyflix.com)** (sign-in is limited t
 | `app/public/precons/`   | Precon decklists.                                                                     |
 | `app/public/scan-data/` | The scanner's index of card fingerprints, built by `app/scripts/build-scan-index.ts`. |
 | `app/e2e/`              | End-to-end tests (Playwright), including the scanner with a fake camera.              |
+| `docs/`, `app/docs/`    | Deploy runbook; cloud sync and import-format notes.                                   |
 | `Dockerfile`, `docker/` | The app's production image (nginx).                                                   |
 
 ## Development
