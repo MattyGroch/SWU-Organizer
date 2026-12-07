@@ -19,7 +19,6 @@
 .case > li {
   flex: 0 0 var(--card-w);
   min-width: 0;
-  scroll-snap-align: center;
 }
 
 /* Marks where the last card ends and the first comes round again. */
@@ -28,12 +27,6 @@
   align-self: stretch;
   margin-block: var(--space-4);
   background: var(--color-border-strong);
-  scroll-snap-align: none;
-}
-
-/* Snap card to card. */
-.case {
-  scroll-snap-type: x mandatory;
 }
 
 /* Wide enough for the whole case: one row of 9, no scrolling or looping. */
@@ -43,7 +36,6 @@
     grid-template-columns: repeat(9, minmax(0, 1fr));
     padding: 0;
     overflow-x: visible;
-    scroll-snap-type: none;
   }
 
   .case > li {

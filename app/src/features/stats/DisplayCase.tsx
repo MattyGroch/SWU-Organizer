@@ -13,7 +13,7 @@ import binder from '~/features/binder/BinderCell.module.css';
 import styles from './DisplayCase.module.css';
 
 const CAROUSEL_QUERY = '(max-width: 1099.98px)';
-const ADVANCE_MS = 3500;
+const GLIDE_PX_PER_SEC = 40;
 const PAUSE_AFTER_TOUCH_MS = 5000;
 
 function useIsCarousel(): boolean {
@@ -30,9 +30,8 @@ function useIsCarousel(): boolean {
 /**
  * Narrow screens show the case as an endless carousel: three copies of the cards sit side by
  * side with a divider between each pass, and the scroll position jumps a whole copy whenever it
- * drifts out of the middle one, so it loops in both directions. The centred card is flanked by
- * its neighbours. It steps to the next card by itself, and touch, wheel, hover or focus pauses it
- * so it never fights the user.
+ * drifts out of the middle one, so it loops in both directions. It drifts slowly and constantly
+ * on its own, and touch, wheel, hover or focus pauses it so it never fights the user.
  */
 function useCarousel(
   ref: React.RefObject<HTMLUListElement | null>,
@@ -49,6 +48,7 @@ function useCarousel(
     const home = () => centred(kids()[count + 1]!);
 
     el.scrollLeft = home();
+    let pos = el.scrollLeft;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let held = false;
@@ -78,32 +78,34 @@ function useCarousel(
     const onScroll = () => {
       window.clearTimeout(settle);
       settle = window.setTimeout(() => {
-        wrap();
+        // While gliding the animation loop does its own wrapping.
+        if (paused()) wrap();
       }, 120);
     };
 
-    // Centre the next card, skipping dividers.
-    const step = () => {
-      if (paused()) return;
-      const cards = kids().filter((k) => !k.hasAttribute('data-divider'));
-      const mid = el.scrollLeft + el.clientWidth / 2;
-      let at = 0;
-      let best = Infinity;
-      cards.forEach((k, i) => {
-        const d = Math.abs(k.offsetLeft + k.offsetWidth / 2 - mid);
-        if (d < best) {
-          best = d;
-          at = i;
-        }
-      });
-      const next = cards[at + 1];
-      if (next) el.scrollTo({ left: centred(next), behavior: 'smooth' });
+    // Constant slow drift, tracked in a float so sub-pixel steps accumulate.
+    let raf = 0;
+    let last = 0;
+    let wasPaused = false;
+    const glide = (t: number) => {
+      raf = requestAnimationFrame(glide);
+      const dt = Math.min(t - last, 100) / 1000;
+      last = t;
+      if (paused()) {
+        wasPaused = true;
+        return;
+      }
+      if (wasPaused) {
+        pos = el.scrollLeft;
+        wasPaused = false;
+      }
+      pos += GLIDE_PX_PER_SEC * dt;
+      const w = passWidth();
+      if (pos - home() >= w / 2) pos -= w;
+      el.scrollLeft = pos;
     };
 
-    let timer = 0;
-    if (!reduced) {
-      timer = window.setInterval(step, ADVANCE_MS);
-    }
+    if (!reduced) raf = requestAnimationFrame(glide);
 
     const enter = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') hovering = true;
@@ -120,8 +122,8 @@ function useCarousel(
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerleave', leave);
     return () => {
-      window.clearInterval(timer);
       window.clearTimeout(settle);
+      cancelAnimationFrame(raf);
       el.removeEventListener('scroll', onScroll);
       el.removeEventListener('touchstart', hold);
       el.removeEventListener('touchend', release);
