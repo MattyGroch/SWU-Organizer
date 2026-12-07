@@ -30,9 +30,9 @@ function useIsCarousel(): boolean {
 /**
  * Narrow screens show the case as an endless carousel: three copies of the cards sit side by
  * side with a divider between each pass, and the scroll position jumps a whole copy whenever it
- * drifts out of the middle one, so it loops in both directions. The centred card takes most of
- * the view. It advances by itself (stepping or gliding), and touch, wheel, hover or focus pauses
- * it so it never fights the user.
+ * drifts out of the middle one, so it loops in both directions. The centred card is flanked by
+ * its neighbours. It steps to the next card by itself, and touch, wheel, hover or focus pauses it
+ * so it never fights the user.
  */
 function useCarousel(
   ref: React.RefObject<HTMLUListElement | null>,
