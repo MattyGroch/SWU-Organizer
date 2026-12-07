@@ -5,6 +5,7 @@ import {
   deckStats,
   detectPlayFormat,
   isLegalIn,
+  isSuspendedIn,
   PREMIER_ROTATIONS,
   rotatedFromPremier,
 } from './deckLegality';
@@ -389,5 +390,71 @@ describe('Premier rotation schedule', () => {
       'SEC',
       'SOR',
     ]);
+  });
+});
+
+describe('Suspended cards', () => {
+  const before = new Date(2026, 10, 8);
+  const after = new Date(2026, 11, 6);
+  const neel = { name: 'Neel', subtitle: 'The Cutest Boy' };
+
+  it('suspends a card in the listed format only, from its effective date', () => {
+    expect(isSuspendedIn('premier', neel, before)).toBe(false);
+    expect(isSuspendedIn('premier', neel, after)).toBe(true);
+    expect(isSuspendedIn('eternal', neel, after)).toBe(false);
+    expect(isSuspendedIn('twinSuns', neel, after)).toBe(false);
+  });
+
+  it('matches name and subtitle, ignoring case, so a namesake stays legal', () => {
+    expect(
+      isSuspendedIn('premier', { name: 'cad bane', subtitle: 'still faster than you' }, after),
+    ).toBe(true);
+    expect(isSuspendedIn('premier', { name: 'Cad Bane', subtitle: 'Hostage Taker' }, after)).toBe(
+      false,
+    );
+    expect(
+      isSuspendedIn('premier', { name: 'Chimaera', subtitle: 'Reinforcing the Center' }, after),
+    ).toBe(false);
+  });
+
+  it('suspends Data Vault in Eternal, not Premier', () => {
+    const vault = { name: 'Data Vault', subtitle: 'Scarif' };
+    expect(isSuspendedIn('eternal', vault, after)).toBe(true);
+    expect(isSuspendedIn('premier', vault, after)).toBe(false);
+  });
+
+  it('makes a suspended card illegal even in a set that has not rotated', () => {
+    const pool = buildCardPool([
+      {
+        setKey: 'ASH',
+        baseCards: [{ Name: 'Neel', Subtitle: 'The Cutest Boy', Set: 'ASH' } as never],
+      },
+    ]);
+    expect(isLegalIn('premier', { ...neel, setKey: 'ASH' }, pool, after)).toBe(false);
+    expect(isLegalIn('eternal', { ...neel, setKey: 'ASH' }, pool, after)).toBe(true);
+  });
+
+  it('reports a suspension error once per title, without needing a card pool', () => {
+    const rows = [
+      row({
+        role: 'deck',
+        setKey: 'ASH',
+        baseNumber: 248,
+        count: 2,
+        name: 'Neel',
+        subtitle: 'The Cutest Boy',
+      }),
+    ];
+    const issues = checkDeckLegality(rows, 'premier', undefined, after).issues.filter(
+      (i) => i.code === 'suspended',
+    );
+    expect(issues.map((i) => i.message)).toEqual([
+      'Neel - The Cutest Boy is suspended in Premier.',
+    ]);
+    expect(
+      checkDeckLegality(rows, 'eternal', undefined, after).issues.some(
+        (i) => i.code === 'suspended',
+      ),
+    ).toBe(false);
   });
 });

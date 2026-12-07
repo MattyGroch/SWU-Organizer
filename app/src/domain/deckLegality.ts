@@ -35,6 +35,53 @@ export const PREMIER_ROTATIONS: readonly PremierRotation[] = [
   { sets: ['JTL', 'LOF', 'SEC'], effective: null },
 ];
 
+export type Suspension = {
+  name: string;
+  /** The card's subtitle, as printed. Needed: several cards share a name (Cad Bane has four). */
+  subtitle?: string;
+  /** Formats it is suspended in. A card suspended in Premier stays legal in Eternal and Twin Suns. */
+  formats: readonly PlayFormat[];
+  /** The local `YYYY-MM-DD` it takes effect. */
+  effective: string;
+};
+
+/**
+ * Cards suspended from a format ("banned"), kept by hand from Fantasy Flight's announcements: there is
+ * no feed. The Competitive Hub's list (https://www.swu-competitivehub.com/suspended-list/) tracks them and
+ * links each source; last checked against it on 2026-12-06.
+ *
+ * - Premier suspensions have no end date; a card also leaves the list for good when it rotates.
+ * - Eternal suspensions end with a set release (three releases from November 2026), not on a date.
+ *   When that release is announced, remove the entry the day it takes effect.
+ */
+export const SUSPENDED_CARDS: readonly Suspension[] = [
+  // https://starwarsunlimited.com/articles/cad-banned (published 2026-08-24; the Hub dates it 2026-08-31).
+  {
+    name: 'Cad Bane',
+    subtitle: 'Still Faster Than You',
+    formats: ['premier'],
+    effective: '2026-08-31',
+  },
+  // https://starwarsunlimited.com/articles/premier-format-update-november-2026
+  {
+    name: 'Chimaera',
+    subtitle: 'A Frightening Reality',
+    formats: ['premier'],
+    effective: '2026-11-09',
+  },
+  {
+    name: 'Koska Reeves',
+    subtitle: 'Warrior of Mandalore',
+    formats: ['premier'],
+    effective: '2026-11-09',
+  },
+  { name: 'Neel', subtitle: 'The Cutest Boy', formats: ['premier'], effective: '2026-11-09' },
+  { name: 'Aggressive Negotiations', formats: ['premier'], effective: '2026-11-09' },
+  // https://starwarsunlimited.com/articles/eternal-format-update-november-2026 — until Icons 2028 Edition.
+  // The article names it "Data Vault"; the base is printed "Data Vault - Scarif".
+  { name: 'Data Vault', subtitle: 'Scarif', formats: ['eternal'], effective: '2026-11-23' },
+];
+
 function localDay(date: Date): string {
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const dd = String(date.getDate()).padStart(2, '0');
@@ -88,9 +135,25 @@ export function buildCardPool(sets: Iterable<{ setKey: SetKey; baseCards: Card[]
   return pool;
 }
 
+/** Is this card on the suspended list for the format on `today`? Every printing of it is. */
+export function isSuspendedIn(
+  format: PlayFormat,
+  card: { name: string; subtitle?: string },
+  today: Date = new Date(),
+  suspensions: readonly Suspension[] = SUSPENDED_CARDS,
+): boolean {
+  const day = localDay(today);
+  const key = titleKeyOf(card.name, card.subtitle);
+  return suspensions.some(
+    (s) =>
+      s.formats.includes(format) && s.effective <= day && titleKeyOf(s.name, s.subtitle) === key,
+  );
+}
+
 /**
- * Is this card legal in the format on `today`? Premier needs a printing in a set that has not rotated;
- * every other format takes any set. A card missing from the pool is judged by its own set.
+ * Is this card legal in the format on `today`? Not if it is suspended there. Premier also needs a
+ * printing in a set that has not rotated; every other format takes any set. A card missing from the
+ * pool is judged by its own set.
  */
 export function isLegalIn(
   format: PlayFormat,
@@ -98,6 +161,7 @@ export function isLegalIn(
   pool?: CardPool,
   today: Date = new Date(),
 ): boolean {
+  if (isSuspendedIn(format, card, today)) return false;
   if (format !== 'premier') return true;
   const rotated = rotatedFromPremier(today);
   const printedIn = pool?.get(titleKeyOf(card.name, card.subtitle)) ?? [card.setKey];
@@ -112,7 +176,8 @@ export type DeckLegalityIssueCode =
   | 'deck-size'
   | 'copy-limit'
   | 'sideboard-size'
-  | 'rotated';
+  | 'rotated'
+  | 'suspended';
 
 export type DeckLegalityIssue = {
   code: DeckLegalityIssueCode;
@@ -285,11 +350,19 @@ export function checkDeckLegality(
     });
   }
 
-  // Rotation needs to know every set a title is printed in, so it is checked only with a pool.
+  // Suspension needs no pool. Rotation needs every set a title is printed in, so it only runs with one.
+  const suspended = new Set<string>();
   const rotated = new Set<string>();
-  for (const row of pool ? rows : []) {
-    if (isLegalIn(format, row, pool, today)) continue;
-    rotated.add(displayTitle(row));
+  for (const row of rows) {
+    if (isSuspendedIn(format, row, today)) suspended.add(displayTitle(row));
+    else if (pool && !isLegalIn(format, row, pool, today)) rotated.add(displayTitle(row));
+  }
+  for (const title of suspended) {
+    issues.push({
+      code: 'suspended',
+      severity: 'error',
+      message: `${title} is suspended in ${rules.label}.`,
+    });
   }
   for (const title of rotated) {
     issues.push({
