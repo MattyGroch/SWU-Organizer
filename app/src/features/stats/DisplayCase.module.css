@@ -15,6 +15,7 @@
 }
 
 .case > li {
+  min-width: 0;
   scroll-snap-align: start;
 }
 
@@ -23,7 +24,7 @@
   .case {
     grid-auto-flow: row;
     grid-auto-columns: auto;
-    grid-template-columns: repeat(9, 1fr);
+    grid-template-columns: repeat(9, minmax(0, 1fr));
     overflow-x: visible;
     scroll-snap-type: none;
   }
