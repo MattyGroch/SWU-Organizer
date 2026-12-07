@@ -61,6 +61,52 @@ describe('detectPlayFormat', () => {
   it('reads a leaderless list as Premier rather than guessing from deck size', () => {
     expect(detectPlayFormat(singletonDeck(80))).toBe('premier');
   });
+
+  describe('Eternal', () => {
+    const after = new Date(2026, 11, 6);
+    const oldCard = (setKey: string) =>
+      row({ role: 'deck', setKey, baseNumber: 500, count: 1, name: 'Old Card' });
+    const pool = (...sets: Array<[string, string]>) =>
+      buildCardPool(sets.map(([setKey, Name]) => ({ setKey, baseCards: [{ Name } as never] })));
+
+    it('reads a list with a rotated card as Eternal', () => {
+      const rows = [...premierDeck, oldCard('SOR')];
+      expect(detectPlayFormat(rows, pool(['SOR', 'Old Card']), after)).toBe('eternal');
+    });
+
+    it('keeps it Premier when a legal reprint exists, or the card has not rotated', () => {
+      const reprinted = pool(['SOR', 'Old Card'], ['IC27', 'Old Card']);
+      expect(detectPlayFormat([oldCard('SOR')], reprinted, after)).toBe('premier');
+      expect(detectPlayFormat([oldCard('ASH')], pool(['ASH', 'Old Card']), after)).toBe('premier');
+    });
+
+    it('reads a list with a card suspended in Premier as Eternal, with or without a pool', () => {
+      const neel = row({
+        role: 'deck',
+        setKey: 'ASH',
+        baseNumber: 248,
+        count: 1,
+        name: 'Neel',
+        subtitle: 'The Cutest Boy',
+      });
+      expect(detectPlayFormat([neel], undefined, after)).toBe('eternal');
+      expect(detectPlayFormat([neel], pool(['ASH', 'Neel']), after)).toBe('eternal');
+    });
+
+    it('cannot judge rotation without a pool, and Twin Suns stays Twin Suns', () => {
+      expect(detectPlayFormat([...premierDeck, oldCard('SOR')], undefined, after)).toBe('premier');
+      const rows = [...twinSunsDeck, oldCard('SOR')];
+      expect(detectPlayFormat(rows, pool(['SOR', 'Old Card']), after)).toBe('twinSuns');
+    });
+
+    it('auto-detected Eternal gets no rotation error for the cards that made it Eternal', () => {
+      const rows = [...premierDeck, oldCard('SOR')];
+      const result = checkDeckLegality(rows, 'auto', pool(['SOR', 'Old Card']), after);
+      expect(result.format).toBe('eternal');
+      expect(result.autoDetected).toBe(true);
+      expect(result.issues.some((i) => i.code === 'rotated')).toBe(false);
+    });
+  });
 });
 
 describe('deckStats', () => {

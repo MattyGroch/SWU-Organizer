@@ -224,10 +224,21 @@ function displayTitle(row: ResolvedDeckRow): string {
 /**
  * Infers the play format from the decklist itself. Two leaders is the one unambiguous Twin Suns
  * signal — deck size can't be trusted, since an in-progress list is short of both minimums.
+ * Otherwise a list holding a card Premier does not allow (rotated out, or suspended there) can
+ * only be played as Eternal, so that is what it reads as; anything else is Premier. Rotation needs
+ * the card pool to know every printing, so without one only suspensions can tip a list to Eternal.
  */
-export function detectPlayFormat(rows: ResolvedDeckRow[]): PlayFormat {
+export function detectPlayFormat(
+  rows: ResolvedDeckRow[],
+  pool?: CardPool,
+  today: Date = new Date(),
+): PlayFormat {
   const leaderCopies = rows.filter((r) => r.role === 'leader').reduce((sum, r) => sum + r.count, 0);
-  return leaderCopies >= 2 ? 'twinSuns' : 'premier';
+  if (leaderCopies >= 2) return 'twinSuns';
+  const outOfPremier = rows.some((row) =>
+    pool ? !isLegalIn('premier', row, pool, today) : isSuspendedIn('premier', row, today),
+  );
+  return outOfPremier ? 'eternal' : 'premier';
 }
 
 /** Net change a base's text makes to the minimum deck size ("...decreased by 5 cards" is -5, "...increased by 10 cards" is +10). */
@@ -274,7 +285,7 @@ export function checkDeckLegality(
   pool?: CardPool,
   today: Date = new Date(),
 ): DeckLegality {
-  const format = choice === 'auto' ? detectPlayFormat(rows) : choice;
+  const format = choice === 'auto' ? detectPlayFormat(rows, pool, today) : choice;
   const rules = FORMAT_RULES[format];
   const stats = deckStats(rows);
   const minDeck = Math.max(0, rules.minDeck + deckSizeAdjustment(rows));
