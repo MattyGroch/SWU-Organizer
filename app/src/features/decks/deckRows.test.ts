@@ -10,7 +10,9 @@ import {
   contentsToRows,
   deckAspects,
   deckLegalityErrors,
+  deckRotationNotice,
   formatLabel,
+  rotationNoticeText,
   hasNonLegalCards,
   orderDeckRows,
   sideboardNeeded,
@@ -306,5 +308,55 @@ describe('deckLegalityErrors', () => {
     expect(deckLegalityErrors(big, lookup, after)).toEqual([]);
     const twoLeaders = { ...legal(), format: 'twinSuns' as const };
     expect(deckLegalityErrors(twoLeaders, lookup, after).join(' ')).toContain('exactly 2 leaders');
+  });
+});
+
+describe('deckRotationNotice', () => {
+  const card = (Name: string, Subtitle?: string) => ({ Name, Subtitle }) as Card;
+  const lookup = new Map([
+    [
+      'JTL',
+      {
+        byNumber: new Map([
+          [1, card('Leader One')],
+          [2, card('Base One')],
+          [3, card('Gone Soon', 'Sub')],
+        ]),
+        baseCards: [card('Leader One'), card('Base One'), card('Gone Soon', 'Sub')],
+      },
+    ],
+    ['LAW', { byNumber: new Map([[4, card('Stays')]]), baseCards: [card('Stays')] }],
+  ]);
+  const schedule = [{ sets: ['JTL'], effective: '2027-02-12' }];
+  const today = new Date(2026, 11, 20);
+  const jtl = (baseNumber: number) => ({ setKey: 'JTL', baseNumber, count: 1 });
+
+  it('lists the distinct cards that rotate out, with the date and days away', () => {
+    const d = deck({ leader: jtl(1), base: jtl(2), mainDeck: [jtl(3), jtl(3)], sideboard: [] });
+    const notice = deckRotationNotice(d, lookup, today, schedule);
+    expect(notice).toMatchObject({ effective: '2027-02-12', daysAway: 54 });
+    expect(notice?.cards).toEqual(['Leader One', 'Base One', 'Gone Soon - Sub']);
+    expect(rotationNoticeText(notice!, 'Premier')).toBe(
+      '3 cards rotate out of Premier on Feb 12, 2027 (in 54 days): Leader One, Base One, Gone Soon - Sub',
+    );
+  });
+
+  it('is null for a deck with nothing rotating, for Eternal, and outside the window', () => {
+    const safe = deck({
+      leader: { setKey: 'LAW', baseNumber: 4, count: 1 },
+      base: { setKey: 'LAW', baseNumber: 4, count: 1 },
+      mainDeck: [],
+      sideboard: [],
+    });
+    expect(deckRotationNotice(safe, lookup, today, schedule)).toBeNull();
+    const old = deck({ leader: jtl(1), base: jtl(2), mainDeck: [], sideboard: [] });
+    expect(deckRotationNotice({ ...old, format: 'eternal' }, lookup, today, schedule)).toBeNull();
+    expect(deckRotationNotice(old, lookup, new Date(2026, 9, 1), schedule)).toBeNull();
+  });
+
+  it('says tomorrow on the last day', () => {
+    const d = deck({ leader: jtl(1), base: jtl(2), mainDeck: [], sideboard: [] });
+    const notice = deckRotationNotice(d, lookup, new Date(2027, 1, 11), schedule);
+    expect(rotationNoticeText(notice!, 'Premier')).toContain('(tomorrow)');
   });
 });

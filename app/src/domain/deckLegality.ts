@@ -160,12 +160,64 @@ export function isLegalIn(
   card: { name: string; subtitle?: string; setKey: SetKey },
   pool?: CardPool,
   today: Date = new Date(),
+  rotations: readonly PremierRotation[] = PREMIER_ROTATIONS,
 ): boolean {
   if (isSuspendedIn(format, card, today)) return false;
   if (format !== 'premier') return true;
-  const rotated = rotatedFromPremier(today);
+  const rotated = rotatedFromPremier(today, rotations);
   const printedIn = pool?.get(titleKeyOf(card.name, card.subtitle)) ?? [card.setKey];
   return [...printedIn].some((setKey) => !rotated.has(setKey));
+}
+
+/** How far ahead of a rotation the app starts warning. */
+export const ROTATION_WARNING_DAYS = 60;
+
+export type UpcomingRotation = {
+  /** The local `YYYY-MM-DD` the rotation takes effect. */
+  effective: string;
+  /** Whole days from `today` to it; at least 1, since a rotation in force is not upcoming. */
+  daysAway: number;
+};
+
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) / 86_400_000;
+}
+
+/** The next dated rotation, if it is no more than `windowDays` away. One not yet dated is not upcoming. */
+export function upcomingRotation(
+  today: Date = new Date(),
+  rotations: readonly PremierRotation[] = PREMIER_ROTATIONS,
+  windowDays: number = ROTATION_WARNING_DAYS,
+): UpcomingRotation | null {
+  const day = localDay(today);
+  const next = rotations
+    .map((r) => r.effective)
+    .filter((effective): effective is string => effective !== null && effective > day)
+    .sort()[0];
+  if (next === undefined) return null;
+  const daysAway = Math.round(dayNumber(next) - dayNumber(day));
+  return daysAway <= windowDays ? { effective: next, daysAway } : null;
+}
+
+/**
+ * The upcoming rotation that will make this card illegal in Premier, if it is within the warning
+ * window: legal today, but with no printing left in a legal set on the rotation day. A card that is
+ * already illegal is flagged as that, not as upcoming.
+ */
+export function rotatesOutSoon(
+  format: PlayFormat,
+  card: { name: string; subtitle?: string; setKey: SetKey },
+  pool?: CardPool,
+  today: Date = new Date(),
+  rotations: readonly PremierRotation[] = PREMIER_ROTATIONS,
+): UpcomingRotation | null {
+  if (format !== 'premier') return null;
+  const upcoming = upcomingRotation(today, rotations);
+  if (!upcoming || !isLegalIn(format, card, pool, today, rotations)) return null;
+  const [y, m, d] = upcoming.effective.split('-').map(Number);
+  const onTheDay = new Date(y ?? 0, (m ?? 1) - 1, d ?? 1);
+  return isLegalIn(format, card, pool, onTheDay, rotations) ? null : upcoming;
 }
 
 export type DeckLegalityIssueCode =

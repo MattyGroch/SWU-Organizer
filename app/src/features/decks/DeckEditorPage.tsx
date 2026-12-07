@@ -29,14 +29,17 @@ import {
   checkDeckLegality,
   FORMAT_RULES,
   isLegalIn,
+  rotatesOutSoon,
   isPlayFormat,
   PLAY_FORMATS,
   type PlayFormat,
+  type UpcomingRotation,
 } from '~/domain/deckLegality';
 import { formatDeckList, type DeckLookupSet } from '~/domain/decklist';
 import type { PreconCatalogEntry } from '~/domain/precons';
 import { deckFormat, type DeckLibrary, type PreconLoan, type SavedDeck } from '~/domain/decks';
 import type { Card, SetKey } from '~/domain/types';
+import { formatDay } from '~/ui/format';
 import { Loader } from '~/ui/Loader';
 import { useToast } from '~/ui/toastContext';
 import { useNarrow } from '~/ui/useNarrow';
@@ -53,6 +56,8 @@ import {
   contentsToRows,
   deckAspects,
   type OwnedLookup,
+  deckRotationNotice,
+  rotationNoticeText,
 } from './deckRows';
 import type { SearchHit, SearchMode } from './deckSearch';
 import { PickListDialog } from './PickListDialog';
@@ -164,6 +169,20 @@ export function DeckEditor({
       !isLegalIn(draft.format, { name: c.Name, subtitle: c.Subtitle, setKey: ref.setKey }, pool)
     );
   };
+  const rotation = useMemo(
+    () => deckRotationNotice({ ...draft.contents, format: draft.format }, lookup),
+    [draft.contents, draft.format, lookup],
+  );
+  const rotatesSoon = (ref: DeckCardRef) => {
+    const c = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
+    return c
+      ? rotatesOutSoon(
+          draft.format,
+          { name: c.Name, subtitle: c.Subtitle, setKey: ref.setKey },
+          pool,
+        )
+      : null;
+  };
   const aspects = useMemo(() => deckAspects(draft.contents, lookup), [draft.contents, lookup]);
 
   const saved = draftOf(deck);
@@ -268,6 +287,9 @@ export function DeckEditor({
           Main {mainCount}/{legality.minDeck} · Side {sideCount}/{rules.maxSideboard}
         </span>
       </p>
+      {rotation && (
+        <p className={styles.rotationNotice}>{rotationNoticeText(rotation, rules.label)}</p>
+      )}
       {legality.issues.length > 0 && (
         <ul className={styles.issues}>
           {legality.issues.map((issue, i) => (
@@ -319,6 +341,7 @@ export function DeckEditor({
         owned={owned}
         copyLimit={copyLimit}
         illegalIn={illegalIn}
+        rotatesSoon={rotatesSoon}
         onCount={(ref, delta) => edit((c) => addToZone(c, 'main', ref, delta))}
         onMove={(ref) => edit((c) => moveCard(c, 'main', ref))}
       />
@@ -331,6 +354,7 @@ export function DeckEditor({
         owned={owned}
         copyLimit={copyLimit}
         illegalIn={illegalIn}
+        rotatesSoon={rotatesSoon}
         onCount={(ref, delta) => edit((c) => addToZone(c, 'side', ref, delta))}
         onMove={(ref) => edit((c) => moveCard(c, 'side', ref))}
       />
@@ -539,6 +563,7 @@ function ZoneList({
   owned,
   copyLimit,
   illegalIn,
+  rotatesSoon,
   onCount,
   onMove,
 }: {
@@ -550,6 +575,7 @@ function ZoneList({
   owned: OwnedLookup;
   copyLimit: (card: Card | undefined) => number;
   illegalIn: (ref: DeckCardRef) => boolean;
+  rotatesSoon: (ref: DeckCardRef) => UpcomingRotation | null;
   onCount: (ref: DeckCardRef, delta: 1 | -1) => void;
   onMove: (ref: DeckCardRef) => void;
 }) {
@@ -612,6 +638,12 @@ function ZoneList({
                         {c?.Subtitle ? `${c.Subtitle} · ` : ''}
                         {ref.setKey}
                         {illegalIn(ref) && <span className={styles.notLegal}> · not legal</span>}
+                        {rotatesSoon(ref) && (
+                          <span className={styles.rotates}>
+                            {' · rotates '}
+                            {formatDay(rotatesSoon(ref)?.effective ?? '')}
+                          </span>
+                        )}
                         {have < ref.count && (
                           <span className={styles.unowned}>
                             {' '}

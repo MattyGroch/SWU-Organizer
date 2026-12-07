@@ -7,10 +7,14 @@ import {
   checkDeckLegality,
   FORMAT_RULES,
   isLegalIn,
+  rotatesOutSoon,
+  type PremierRotation,
+  type UpcomingRotation,
   type CardPool,
   type PlayFormat,
 } from '~/domain/deckLegality';
 import { deckFormat, type PreconLoan } from '~/domain/decks';
+import { rotationWhen } from '~/ui/format';
 import type { SetKey } from '~/domain/types';
 
 export type { OwnedLookup };
@@ -232,6 +236,56 @@ export function deckLegalityErrors(
   return checkDeckLegality(rows, deckFormat(deck), poolFor(lookup), today)
     .issues.filter((issue) => issue.severity === 'error')
     .map((issue) => issue.message);
+}
+
+export type RotationNotice = UpcomingRotation & {
+  /** Distinct titles in the deck that will be illegal once the rotation takes effect. */
+  cards: string[];
+};
+
+/**
+ * Warns ahead of a Premier rotation: the deck's cards that are legal now but will have no legal
+ * printing on the rotation day. Null outside the warning window, for other formats, or when none are.
+ */
+export function deckRotationNotice(
+  deck: DeckContents & { format?: PlayFormat },
+  lookup: Map<SetKey, DeckLookupSet>,
+  today?: Date,
+  rotations?: readonly PremierRotation[],
+): RotationNotice | null {
+  const format = deckFormat(deck);
+  const pool = poolFor(lookup);
+  const cards = new Map<string, string>();
+  let upcoming: UpcomingRotation | null = null;
+  for (const ref of allCardRefs(deck)) {
+    const card = lookup.get(ref.setKey)?.byNumber.get(ref.baseNumber);
+    if (!card) continue;
+    const hit = rotatesOutSoon(
+      format,
+      { name: card.Name, subtitle: card.Subtitle, setKey: ref.setKey },
+      pool,
+      today,
+      rotations,
+    );
+    if (!hit) continue;
+    upcoming = hit;
+    cards.set(
+      card.Name + '|' + (card.Subtitle ?? ''),
+      card.Subtitle ? `${card.Name} - ${card.Subtitle}` : card.Name,
+    );
+  }
+  return upcoming ? { ...upcoming, cards: [...cards.values()] } : null;
+}
+
+/** "3 cards rotate out of Premier on Feb 12, 2027 (in 45 days): A, B, C (+1 more)". */
+export function rotationNoticeText(notice: RotationNotice, formatName: string): string {
+  const n = notice.cards.length;
+  const shown = notice.cards.slice(0, 3).join(', ');
+  const more = n > 3 ? ` (+${n - 3} more)` : '';
+  return `${n} card${n === 1 ? '' : 's'} rotate${n === 1 ? 's' : ''} out of ${formatName} on ${rotationWhen(
+    notice.effective,
+    notice.daysAway,
+  )}: ${shown}${more}`;
 }
 
 export function formatLabel(deck: DeckContents & { format?: PlayFormat }): string {

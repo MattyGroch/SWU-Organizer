@@ -43,7 +43,9 @@ import {
   deckAspects,
   deckLegalityErrors,
   formatLabel,
+  deckRotationNotice,
   hasNonLegalCards,
+  rotationNoticeText,
   type OwnedLookup,
 } from './deckRows';
 import styles from './SavedDecks.module.css';
@@ -665,6 +667,11 @@ function SavedDeckItem({
       : `Not legal for ${formatLabel(deck)}: ${problems.slice(0, 3).join(' ')}${
           problems.length > 3 ? ` (+${problems.length - 3} more)` : ''
         }`;
+  const rotation = useMemo(
+    () => (deck.precon ? null : deckRotationNotice(deck, lookup)),
+    [deck, lookup],
+  );
+  const rotationText = rotation ? rotationNoticeText(rotation, formatLabel(deck)) : '';
 
   async function copyMissing() {
     const list = formatMissingCardsList(
@@ -762,6 +769,16 @@ function SavedDeckItem({
                 title={notLegalText}
               >
                 {' ⚠'}
+              </span>
+            )}
+            {rotationText && (
+              <span
+                className={styles.rotating}
+                role="img"
+                aria-label={rotationText}
+                title={rotationText}
+              >
+                {' ⏳'}
               </span>
             )}
           </span>

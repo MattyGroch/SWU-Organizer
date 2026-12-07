@@ -14,3 +14,18 @@ export function spreadLabel(spread: number): string {
   const left = 2 + (spread - 1) * 2;
   return `Pages ${left}/${left + 1}`;
 }
+
+/** A local `YYYY-MM-DD` as "Feb 12, 2027". */
+export function formatDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+/** "Feb 12, 2027 (in 45 days)", or "(tomorrow)" for the last day. */
+export function rotationWhen(effective: string, daysAway: number): string {
+  return `${formatDay(effective)} (${daysAway === 1 ? 'tomorrow' : `in ${daysAway} days`})`;
+}
