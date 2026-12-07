@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { selectArtPrinting, shownArtNumber } from '~/domain/artSelection';
 import { variantLabel } from '~/domain/catalog';
@@ -12,70 +12,188 @@ import type { DisplayCard } from './collectionStats';
 import binder from '~/features/binder/BinderCell.module.css';
 import styles from './DisplayCase.module.css';
 
-/** The collection's most valuable printings, as the binder would show them. */
+const CAROUSEL_QUERY = '(max-width: 1099.98px)';
 const ADVANCE_MS = 3500;
-const PAUSE_AFTER_TOUCH_MS = 8000;
+const GLIDE_PX_PER_SEC = 40;
+const PAUSE_AFTER_TOUCH_MS = 5000;
+
+type CarouselMode = 'snap' | 'glide';
+
+/** Evaluation switch: `?carousel=glide` for a slow constant drift, otherwise card-to-card steps. */
+function carouselMode(): CarouselMode {
+  return new URLSearchParams(window.location.search).get('carousel') === 'glide' ? 'glide' : 'snap';
+}
+
+function useIsCarousel(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(CAROUSEL_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(CAROUSEL_QUERY);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
 
 /**
- * On narrow screens the case is a scrolling carousel: step to the next card every few seconds,
- * wrapping at the end. Touch, wheel, hover or focus pauses it, so it never fights the user.
- * Where the whole case fits (desktop) nothing scrolls, so this does nothing.
+ * Narrow screens show the case as an endless carousel: three copies of the cards sit side by
+ * side with a divider between each pass, and the scroll position jumps a whole copy whenever it
+ * drifts out of the middle one, so it loops in both directions. The centred card takes most of
+ * the view. It advances by itself (stepping or gliding), and touch, wheel, hover or focus pauses
+ * it so it never fights the user.
  */
-function useAutoAdvance(ref: React.RefObject<HTMLUListElement | null>) {
-  useEffect(() => {
+function useCarousel(
+  ref: React.RefObject<HTMLUListElement | null>,
+  active: boolean,
+  mode: CarouselMode,
+  count: number,
+) {
+  useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let pausedUntil = 0;
+    if (!el || !active || count === 0) return;
+    const kids = () => Array.from(el.children) as HTMLElement[];
+    const centred = (k: HTMLElement) => k.offsetLeft - (el.clientWidth - k.offsetWidth) / 2;
+    // One pass = the distance between the same card in neighbouring copies (divider included).
+    const passWidth = () => centred(kids()[count + 1]!) - centred(kids()[0]!);
+    const home = () => centred(kids()[count + 1]!);
+
+    el.scrollLeft = home();
+    let pos = el.scrollLeft;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let held = false;
     let hovering = false;
-    const pause = () => {
+    let pausedUntil = 0;
+    const paused = () => held || hovering || Date.now() < pausedUntil || document.hidden;
+    const release = () => {
+      held = false;
       pausedUntil = Date.now() + PAUSE_AFTER_TOUCH_MS;
     };
+    const hold = () => {
+      held = true;
+    };
+    const bump = () => {
+      pausedUntil = Date.now() + PAUSE_AFTER_TOUCH_MS;
+    };
+
+    /** Jump a whole pass so the position stays within half a pass of the middle copy. */
+    const wrap = () => {
+      const w = passWidth();
+      const rel = el.scrollLeft - home();
+      if (rel < -w / 2) el.scrollLeft += w;
+      else if (rel >= w / 2) el.scrollLeft -= w;
+    };
+
+    let settle = 0;
+    const onScroll = () => {
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        // While gliding the animation loop does its own wrapping.
+        if (mode === 'snap' || paused()) wrap();
+      }, 120);
+    };
+
+    // Snap mode: centre the next card, skipping dividers.
+    const step = () => {
+      if (paused()) return;
+      const cards = kids().filter((k) => !k.hasAttribute('data-divider'));
+      const mid = el.scrollLeft + el.clientWidth / 2;
+      let at = 0;
+      let best = Infinity;
+      cards.forEach((k, i) => {
+        const d = Math.abs(k.offsetLeft + k.offsetWidth / 2 - mid);
+        if (d < best) {
+          best = d;
+          at = i;
+        }
+      });
+      const next = cards[at + 1];
+      if (next) el.scrollTo({ left: centred(next), behavior: 'smooth' });
+    };
+
+    // Glide mode: constant slow drift, tracked in a float so sub-pixel steps accumulate.
+    let raf = 0;
+    let last = 0;
+    let wasPaused = false;
+    const glide = (t: number) => {
+      raf = requestAnimationFrame(glide);
+      const dt = Math.min(t - last, 100) / 1000;
+      last = t;
+      if (paused()) {
+        wasPaused = true;
+        return;
+      }
+      if (wasPaused) {
+        pos = el.scrollLeft;
+        wasPaused = false;
+      }
+      pos += GLIDE_PX_PER_SEC * dt;
+      const w = passWidth();
+      if (pos - home() >= w / 2) pos -= w;
+      el.scrollLeft = pos;
+    };
+
+    let timer = 0;
+    if (!reduced) {
+      if (mode === 'glide') raf = requestAnimationFrame(glide);
+      else timer = window.setInterval(step, ADVANCE_MS);
+    }
+
     const enter = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') hovering = true;
     };
     const leave = () => {
       hovering = false;
     };
-    const timer = window.setInterval(() => {
-      if (hovering || Date.now() < pausedUntil || document.hidden) return;
-      if (el.scrollWidth <= el.clientWidth + 1) return;
-      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 2) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-        return;
-      }
-      const [a, b] = [el.children[0], el.children[1]] as (HTMLElement | undefined)[];
-      el.scrollBy({
-        left: a && b ? b.offsetLeft - a.offsetLeft : el.clientWidth,
-        behavior: 'smooth',
-      });
-    }, ADVANCE_MS);
-    el.addEventListener('touchstart', pause, { passive: true });
-    el.addEventListener('pointerdown', pause);
-    el.addEventListener('wheel', pause, { passive: true });
-    el.addEventListener('focusin', pause);
+    el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('touchstart', hold, { passive: true });
+    el.addEventListener('touchend', release);
+    el.addEventListener('touchcancel', release);
+    el.addEventListener('wheel', bump, { passive: true });
+    el.addEventListener('focusin', bump);
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerleave', leave);
     return () => {
       window.clearInterval(timer);
-      el.removeEventListener('touchstart', pause);
-      el.removeEventListener('pointerdown', pause);
-      el.removeEventListener('wheel', pause);
-      el.removeEventListener('focusin', pause);
+      window.clearTimeout(settle);
+      cancelAnimationFrame(raf);
+      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('touchstart', hold);
+      el.removeEventListener('touchend', release);
+      el.removeEventListener('touchcancel', release);
+      el.removeEventListener('wheel', bump);
+      el.removeEventListener('focusin', bump);
       el.removeEventListener('pointerenter', enter);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [ref]);
+  }, [ref, active, mode, count]);
 }
 
+/** The collection's most valuable printings, as the binder would show them. */
 export function DisplayCase({ cards }: { cards: readonly DisplayCard[] }) {
   const ref = useRef<HTMLUListElement>(null);
-  useAutoAdvance(ref);
+  const carousel = useIsCarousel();
+  const mode = carouselMode();
+  useCarousel(ref, carousel, mode, cards.length);
+  // The carousel loops over three copies; only the middle one is real for keyboards and readers.
+  const copies = carousel ? [0, 1, 2] : [1];
   return (
-    <ul className={styles.case} ref={ref}>
-      {cards.map((item) => (
-        <li key={`${item.setKey}-${item.printing.num}`}>
-          <DisplayItem item={item} />
-        </li>
+    <ul className={styles.case} ref={ref} data-carousel={carousel} data-mode={mode}>
+      {copies.map((copy) => (
+        <Fragment key={copy}>
+          {copy > 0 && carousel && (
+            <li className={styles.divider} data-divider aria-hidden="true" />
+          )}
+          {cards.map((item) => (
+            <li
+              key={`${item.setKey}-${item.printing.num}`}
+              inert={copy !== 1}
+              aria-hidden={copy !== 1 || undefined}
+            >
+              <DisplayItem item={item} />
+            </li>
+          ))}
+        </Fragment>
       ))}
     </ul>
   );

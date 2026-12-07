@@ -1,32 +1,54 @@
 .case {
-  /* A swipeable carousel on narrow screens; the next card peeks in to hint at it. */
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: min(42%, 180px);
+  /* An endless carousel on narrow screens: the centred card takes most of the view. */
+  --card-w: min(68vw, 320px);
+  display: flex;
   gap: var(--space-4);
   /* Vertical padding keeps the shadow and hover lift from being clipped by the scroller. */
-  padding: var(--space-2) 0 var(--space-3);
+  padding: var(--space-2) calc((100% - var(--card-w)) / 2) var(--space-3);
   margin: 0;
   list-style: none;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.case::-webkit-scrollbar {
+  display: none;
 }
 
 .case > li {
+  flex: 0 0 var(--card-w);
   min-width: 0;
-  scroll-snap-align: start;
+  scroll-snap-align: center;
 }
 
-/* Wide enough for the whole case: one row of 9, no scrolling. */
+/* Marks where the last card ends and the first comes round again. */
+.case > .divider {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin-block: var(--space-4);
+  background: var(--color-border-strong);
+  scroll-snap-align: none;
+}
+
+/* Stepping mode snaps card to card; gliding mode must not, or snap fights the drift. */
+.case[data-mode='snap'] {
+  scroll-snap-type: x mandatory;
+}
+
+/* Wide enough for the whole case: one row of 9, no scrolling or looping. */
 @media (min-width: 1100px) {
-  .case {
-    grid-auto-flow: row;
-    grid-auto-columns: auto;
+  .case,
+  .case[data-mode] {
+    display: grid;
     grid-template-columns: repeat(9, minmax(0, 1fr));
+    padding: 0;
     overflow-x: visible;
     scroll-snap-type: none;
+  }
+
+  .case > li {
+    flex: none;
   }
 }
 
