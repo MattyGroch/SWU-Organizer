@@ -14,15 +14,7 @@ import styles from './DisplayCase.module.css';
 
 const CAROUSEL_QUERY = '(max-width: 1099.98px)';
 const ADVANCE_MS = 3500;
-const GLIDE_PX_PER_SEC = 40;
 const PAUSE_AFTER_TOUCH_MS = 5000;
-
-type CarouselMode = 'snap' | 'glide';
-
-/** Evaluation switch: `?carousel=glide` for a slow constant drift, otherwise card-to-card steps. */
-function carouselMode(): CarouselMode {
-  return new URLSearchParams(window.location.search).get('carousel') === 'glide' ? 'glide' : 'snap';
-}
 
 function useIsCarousel(): boolean {
   const [narrow, setNarrow] = useState(() => window.matchMedia(CAROUSEL_QUERY).matches);
@@ -45,7 +37,6 @@ function useIsCarousel(): boolean {
 function useCarousel(
   ref: React.RefObject<HTMLUListElement | null>,
   active: boolean,
-  mode: CarouselMode,
   count: number,
 ) {
   useLayoutEffect(() => {
@@ -58,7 +49,6 @@ function useCarousel(
     const home = () => centred(kids()[count + 1]!);
 
     el.scrollLeft = home();
-    let pos = el.scrollLeft;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let held = false;
@@ -88,12 +78,11 @@ function useCarousel(
     const onScroll = () => {
       window.clearTimeout(settle);
       settle = window.setTimeout(() => {
-        // While gliding the animation loop does its own wrapping.
-        if (mode === 'snap' || paused()) wrap();
+        wrap();
       }, 120);
     };
 
-    // Snap mode: centre the next card, skipping dividers.
+    // Centre the next card, skipping dividers.
     const step = () => {
       if (paused()) return;
       const cards = kids().filter((k) => !k.hasAttribute('data-divider'));
@@ -111,32 +100,9 @@ function useCarousel(
       if (next) el.scrollTo({ left: centred(next), behavior: 'smooth' });
     };
 
-    // Glide mode: constant slow drift, tracked in a float so sub-pixel steps accumulate.
-    let raf = 0;
-    let last = 0;
-    let wasPaused = false;
-    const glide = (t: number) => {
-      raf = requestAnimationFrame(glide);
-      const dt = Math.min(t - last, 100) / 1000;
-      last = t;
-      if (paused()) {
-        wasPaused = true;
-        return;
-      }
-      if (wasPaused) {
-        pos = el.scrollLeft;
-        wasPaused = false;
-      }
-      pos += GLIDE_PX_PER_SEC * dt;
-      const w = passWidth();
-      if (pos - home() >= w / 2) pos -= w;
-      el.scrollLeft = pos;
-    };
-
     let timer = 0;
     if (!reduced) {
-      if (mode === 'glide') raf = requestAnimationFrame(glide);
-      else timer = window.setInterval(step, ADVANCE_MS);
+      timer = window.setInterval(step, ADVANCE_MS);
     }
 
     const enter = (e: PointerEvent) => {
@@ -156,7 +122,6 @@ function useCarousel(
     return () => {
       window.clearInterval(timer);
       window.clearTimeout(settle);
-      cancelAnimationFrame(raf);
       el.removeEventListener('scroll', onScroll);
       el.removeEventListener('touchstart', hold);
       el.removeEventListener('touchend', release);
@@ -166,19 +131,18 @@ function useCarousel(
       el.removeEventListener('pointerenter', enter);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [ref, active, mode, count]);
+  }, [ref, active, count]);
 }
 
 /** The collection's most valuable printings, as the binder would show them. */
 export function DisplayCase({ cards }: { cards: readonly DisplayCard[] }) {
   const ref = useRef<HTMLUListElement>(null);
   const carousel = useIsCarousel();
-  const mode = carouselMode();
-  useCarousel(ref, carousel, mode, cards.length);
+  useCarousel(ref, carousel, cards.length);
   // The carousel loops over three copies; only the middle one is real for keyboards and readers.
   const copies = carousel ? [0, 1, 2] : [1];
   return (
-    <ul className={styles.case} ref={ref} data-carousel={carousel} data-mode={mode}>
+    <ul className={styles.case} ref={ref}>
       {copies.map((copy) => (
         <Fragment key={copy}>
           {copy > 0 && carousel && (

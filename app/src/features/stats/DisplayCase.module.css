@@ -1,6 +1,6 @@
 .case {
-  /* An endless carousel on narrow screens: the centred card takes most of the view. */
-  --card-w: min(68vw, 320px);
+  /* An endless carousel on narrow screens: the centred card is flanked by its neighbours. */
+  --card-w: min(42vw, 180px);
   display: flex;
   gap: var(--space-4);
   /* Vertical padding keeps the shadow and hover lift from being clipped by the scroller. */
@@ -31,15 +31,14 @@
   scroll-snap-align: none;
 }
 
-/* Stepping mode snaps card to card; gliding mode must not, or snap fights the drift. */
-.case[data-mode='snap'] {
+/* Snap card to card. */
+.case {
   scroll-snap-type: x mandatory;
 }
 
 /* Wide enough for the whole case: one row of 9, no scrolling or looping. */
 @media (min-width: 1100px) {
-  .case,
-  .case[data-mode] {
+  .case {
     display: grid;
     grid-template-columns: repeat(9, minmax(0, 1fr));
     padding: 0;
