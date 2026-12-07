@@ -42,7 +42,7 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-3);
 }
 
@@ -84,6 +84,31 @@
   font-size: var(--font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Tiles are wide on desktop, so give their text room to match. */
+@media (min-width: 1100px) {
+  .tile {
+    gap: var(--space-1);
+    padding: var(--space-4);
+  }
+
+  .tileLabel {
+    font-size: var(--font-size-sm);
+  }
+
+  .tileValue {
+    font-size: 2.25rem;
+    line-height: 1.15;
+  }
+
+  .tileNote {
+    font-size: var(--font-size-sm);
+  }
+
+  .tileCard {
+    font-size: var(--font-size-md);
+  }
 }
 
 .setList {

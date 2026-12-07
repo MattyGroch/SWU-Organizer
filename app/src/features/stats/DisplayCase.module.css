@@ -1,9 +1,46 @@
 .case {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  /* An endless carousel on narrow screens: the centred card is flanked by its neighbours. */
+  --card-w: min(42vw, 180px);
+  display: flex;
   gap: var(--space-4);
-  padding: 0;
+  /* Vertical padding keeps the shadow and hover lift from being clipped by the scroller. */
+  padding: var(--space-2) calc((100% - var(--card-w)) / 2) var(--space-3);
+  margin: 0;
   list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.case::-webkit-scrollbar {
+  display: none;
+}
+
+.case > li {
+  flex: 0 0 var(--card-w);
+  min-width: 0;
+}
+
+/* Marks where the last card ends and the first comes round again. */
+.case > .divider {
+  flex: 0 0 1px;
+  align-self: stretch;
+  margin-block: var(--space-4);
+  background: var(--color-border-strong);
+}
+
+/* Wide enough for the whole case: one row of 9, no scrolling or looping. */
+@media (min-width: 1100px) {
+  .case {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    padding: 0;
+    overflow-x: visible;
+  }
+
+  .case > li {
+    flex: none;
+  }
 }
 
 .item {
