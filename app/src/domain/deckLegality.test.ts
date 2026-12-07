@@ -6,6 +6,8 @@ import {
   detectPlayFormat,
   isLegalIn,
   isSuspendedIn,
+  rotatesOutSoon,
+  upcomingRotation,
   PREMIER_ROTATIONS,
   rotatedFromPremier,
 } from './deckLegality';
@@ -514,5 +516,64 @@ describe('Suspended cards', () => {
         (i) => i.code === 'suspended',
       ),
     ).toBe(false);
+  });
+});
+
+describe('Advance rotation warning', () => {
+  const schedule = [
+    { sets: ['SOR'], effective: '2026-03-01' },
+    { sets: ['JTL'], effective: '2027-02-12' },
+  ];
+  const day = (y: number, m: number, d: number) => new Date(y, m - 1, d);
+
+  it('warns from 60 days out, counting whole days, and not before', () => {
+    expect(upcomingRotation(day(2026, 12, 13), schedule)).toBeNull();
+    expect(upcomingRotation(day(2026, 12, 14), schedule)).toEqual({
+      effective: '2027-02-12',
+      daysAway: 60,
+    });
+    expect(upcomingRotation(day(2027, 2, 11), schedule)?.daysAway).toBe(1);
+  });
+
+  it('stops warning once the rotation is in force, and ignores one with no date', () => {
+    expect(upcomingRotation(day(2027, 2, 12), schedule)).toBeNull();
+    expect(upcomingRotation(day(2026, 12, 20), [{ sets: ['JTL'], effective: null }])).toBeNull();
+  });
+
+  it('picks the nearest dated rotation', () => {
+    const two = [...schedule, { sets: ['LOF'], effective: '2027-01-10' }];
+    expect(upcomingRotation(day(2026, 12, 20), two)?.effective).toBe('2027-01-10');
+  });
+
+  describe('per card', () => {
+    const jtl = { name: 'Soon Gone', setKey: 'JTL' };
+    const pool = buildCardPool([
+      {
+        setKey: 'JTL',
+        baseCards: [{ Name: 'Soon Gone' } as never, { Name: 'Reprinted' } as never],
+      },
+      { setKey: 'IC27', baseCards: [{ Name: 'Reprinted' } as never] },
+      { setKey: 'SOR', baseCards: [{ Name: 'Already Gone' } as never] },
+    ]);
+    const today = day(2026, 12, 20);
+
+    it('flags a legal card whose only printings rotate on the day', () => {
+      expect(rotatesOutSoon('premier', jtl, pool, today, schedule)?.effective).toBe('2027-02-12');
+    });
+
+    it('leaves out a reprinted card, a card already gone, and other formats', () => {
+      expect(
+        rotatesOutSoon('premier', { name: 'Reprinted', setKey: 'JTL' }, pool, today, schedule),
+      ).toBeNull();
+      expect(
+        rotatesOutSoon('premier', { name: 'Already Gone', setKey: 'SOR' }, pool, today, schedule),
+      ).toBeNull();
+      expect(rotatesOutSoon('eternal', jtl, pool, today, schedule)).toBeNull();
+      expect(rotatesOutSoon('twinSuns', jtl, pool, today, schedule)).toBeNull();
+    });
+
+    it('says nothing outside the 60-day window', () => {
+      expect(rotatesOutSoon('premier', jtl, pool, day(2026, 10, 1), schedule)).toBeNull();
+    });
   });
 });

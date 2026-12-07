@@ -102,6 +102,11 @@
   cursor: help;
 }
 
+.rotating {
+  color: var(--color-text-subtle);
+  cursor: help;
+}
+
 .status {
   display: flex;
   flex-wrap: wrap;
