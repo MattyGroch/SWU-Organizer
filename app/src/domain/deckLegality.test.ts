@@ -372,10 +372,22 @@ describe('Premier rotation schedule', () => {
     expect([...rotatedFromPremier(day('2026-11-28'))].sort()).toEqual(['SHD', 'SOR', 'TWI']);
   });
 
+  it('the second rotation takes JTL, LOF and SEC out on 2027-02-12, the day Legacy of Skywalker is legal', () => {
+    expect(PREMIER_ROTATIONS.find((r) => r.sets.includes('SEC'))?.effective).toBe('2027-02-12');
+    expect(rotatedFromPremier(day('2027-02-11')).has('SEC')).toBe(false);
+    expect([...rotatedFromPremier(day('2027-02-12'))].sort()).toEqual([
+      'JTL',
+      'LOF',
+      'SEC',
+      'SHD',
+      'SOR',
+      'TWI',
+    ]);
+  });
+
   it('a rotation with no announced date is not in force', () => {
-    const pending = PREMIER_ROTATIONS.find((r) => r.sets.includes('SEC'));
-    expect(pending?.effective).toBeNull();
-    expect(rotatedFromPremier(day('2099-01-01')).has('SEC')).toBe(false);
+    const schedule = [{ sets: ['JTL'], effective: null }];
+    expect(rotatedFromPremier(day('2099-01-01'), schedule).has('JTL')).toBe(false);
   });
 
   it('a dated rotation switches on at its day, not before', () => {

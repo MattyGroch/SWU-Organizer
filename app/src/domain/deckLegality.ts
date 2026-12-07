@@ -16,14 +16,14 @@ export type PremierRotation = {
   /** Sets that leave Premier in this rotation. */
   sets: readonly SetKey[];
   /**
-   * The release day of the March set that triggers it, as a local `YYYY-MM-DD`. `null` while the
+   * The release day of the set that triggers it, as a local `YYYY-MM-DD`. `null` while the
    * day is not yet announced: the rotation is known but not in force, so nothing rotates early.
    */
   effective: string | null;
 };
 
 /**
- * Premier rotation, every March: the day that month's set releases, the three oldest legal sets
+ * Premier rotation, once a year: the day the new set becomes legal, the three oldest legal sets
  * drop out. Each rotation takes effect on its own date, so a future one can be listed ahead of
  * time and switches on by itself. A card reprinted in a legal set stays legal. Eternal and
  * Twin Suns allow every set.
@@ -31,8 +31,8 @@ export type PremierRotation = {
 export const PREMIER_ROTATIONS: readonly PremierRotation[] = [
   // A Lawless Time, March 2026: the first three sets.
   { sets: ['SOR', 'SHD', 'TWI'], effective: '2026-03-01' },
-  // Legacy of Skywalker, March 2027. Set the date once the release day is announced.
-  { sets: ['JTL', 'LOF', 'SEC'], effective: null },
+  // Legacy of Skywalker (SKY) becomes legal on 2027-02-12.
+  { sets: ['JTL', 'LOF', 'SEC'], effective: '2027-02-12' },
 ];
 
 export type Suspension = {
