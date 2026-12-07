@@ -19,6 +19,7 @@ import {
   buildBulkRows,
   groupBulkRows,
   printingsLabel,
+  sectionRarity,
   sortByValue,
   totalValue,
   type BulkRow,
@@ -239,7 +240,9 @@ export function BulkPage({ entries, sets }: Props) {
                   <span className="visually-hidden">Rarity</span>
                 </th>
                 <th scope="col">Name</th>
-                <th scope="col">In the box</th>
+                <th scope="col" className={styles.boxCol}>
+                  In the box
+                </th>
                 <th scope="col" className={styles.decks} title="Bulk-box copies out in built decks">
                   In decks
                 </th>
@@ -254,6 +257,8 @@ export function BulkPage({ entries, sets }: Props) {
             </thead>
             {sections.map((section) => {
               const open = !collapsed.has(section.key);
+              /** Set when every card here has it, so the rows needn't each repeat it. */
+              const sharedRarity = sectionRarity(section.key);
               const sectionCopies = section.rows.reduce((sum, row) => sum + row.boxCount, 0);
               return (
                 <tbody key={section.key}>
@@ -275,6 +280,7 @@ export function BulkPage({ entries, sets }: Props) {
                           onClick={() => toggle(section.key)}
                         >
                           <span className={styles.chevron} aria-hidden="true" />
+                          {sharedRarity && <RarityBadge rarity={sharedRarity} />}
                           {section.label}
                           <span className={styles.sectionCount}>
                             {section.rows.length} {section.rows.length === 1 ? 'card' : 'cards'} ·{' '}
@@ -308,9 +314,11 @@ export function BulkPage({ entries, sets }: Props) {
                           <AspectIcons className={styles.aspects} aspects={row.aspects} />
                         </td>
                         <td className={styles.rarityCol}>
-                          <RarityBadge rarity={row.rarity} title={row.rarity}>
-                            <span className="visually-hidden">{row.rarity}</span>
-                          </RarityBadge>
+                          {!sharedRarity && (
+                            <RarityBadge rarity={row.rarity} title={row.rarity}>
+                              <span className="visually-hidden">{row.rarity}</span>
+                            </RarityBadge>
+                          )}
                         </td>
                         <td className={styles.name}>
                           <InventoryLink
@@ -328,7 +336,7 @@ export function BulkPage({ entries, sets }: Props) {
                             {row.setKey} #{row.base}
                           </span>
                         </td>
-                        <td>
+                        <td className={styles.boxCol}>
                           <div className={styles.boxCell}>
                             <span>
                               <span className={styles.count}>{row.boxCount}</span>

@@ -4,6 +4,7 @@ import {
   boxValue,
   compareBulkRows,
   groupBulkRows,
+  sectionRarity,
   sortByValue,
   totalValue,
   type BulkRow,
@@ -166,5 +167,19 @@ describe('totalValue and sortByValue', () => {
 
   it('puts the dearest first and keeps ties in order', () => {
     expect(sortByValue(rows).map(label)).toEqual(['SOR#2', 'SOR#1', 'SOR#3']);
+  });
+});
+
+describe('sectionRarity', () => {
+  it('names the rarity only where every card in the section shares it', () => {
+    expect(sectionRarity('legendary')).toBe('Legendary');
+    expect(sectionRarity('rare')).toBe('Rare');
+    expect(sectionRarity('special')).toBe('Special');
+  });
+
+  it('has none for sections that mix rarities', () => {
+    expect(sectionRarity('leaders')).toBeUndefined();
+    expect(sectionRarity('bases')).toBeUndefined();
+    expect(sectionRarity('common')).toBeUndefined();
   });
 });
