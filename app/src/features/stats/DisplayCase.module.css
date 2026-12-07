@@ -1,6 +1,11 @@
 .case {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  /* At most 8 columns (the case holds 8 cards), each at least 130px, so a wide
+     page is filled edge to edge; auto-fill keeps a short case from stretching. */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(130px, calc((100% - 7 * var(--space-4)) / 8)), 1fr)
+  );
   gap: var(--space-4);
   padding: 0;
   list-style: none;
