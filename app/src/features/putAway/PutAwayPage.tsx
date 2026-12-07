@@ -412,7 +412,11 @@ function Walk({
 
       {step ? (
         <StepView
+          // A new key per step remounts it, so the step-change animation plays every time,
+          // even when the next card looks exactly like this one.
+          key={index}
           step={step}
+          copy={copyRun(steps, index)}
           next={nextInHand(steps, index)}
           sorters={sorters}
           sets={sets}
@@ -546,6 +550,7 @@ function Walk({
 
 function StepView({
   step,
+  copy,
   next,
   sorters,
   sets,
@@ -554,6 +559,8 @@ function StepView({
   onFix,
 }: {
   step: PutAwayStep;
+  /** Which copy this is of a run of identical cards, when there's more than one. */
+  copy: { at: number; of: number } | null;
   /** The card under this one in hand, to check against the stack as you go. */
   next: StackCardInput | undefined;
   sorters: number;
@@ -591,6 +598,11 @@ function StepView({
       <span className={styles.cardMeta}>{variantLabel(next.variant)}</span>
     </figure>
   );
+  const copyBadge = copy && (
+    <p className={styles.copyBadge}>
+      Copy {copy.at} of {copy.of} · same card again
+    </p>
+  );
   const art = (
     <div className={styles.artColumn}>
       <button
@@ -614,6 +626,7 @@ function StepView({
   );
   const cardLine = (
     <>
+      {copyBadge}
       <p className={styles.cardName}>
         {name}
         <span className={styles.cardMeta}>
@@ -754,6 +767,30 @@ function leftoverText(cards: readonly LeftoverCard[]): string {
   return cards.length === 1
     ? 'The last card is to be deposited into bulk.'
     : `The remaining ${cards.length} cards are to be deposited into bulk.`;
+}
+
+/**
+ * Where step `index` falls in a run of back-to-back steps for the same printing, or null
+ * when the card stands alone. Those are the steps that look identical on screen.
+ */
+function copyRun(steps: readonly PutAwayStep[], index: number): { at: number; of: number } | null {
+  const same = (a: PutAwayStep | undefined, b: PutAwayStep | undefined): boolean =>
+    Boolean(
+      a &&
+      b &&
+      (a.kind === 'deal' || a.kind === 'file') &&
+      a.kind === b.kind &&
+      a.card.setKey === b.card.setKey &&
+      a.card.num === b.card.num &&
+      a.card.variant === b.card.variant,
+    );
+  const here = steps[index];
+  if (!same(here, here)) return null;
+  let first = index;
+  while (same(steps[first - 1], here)) first--;
+  let last = index;
+  while (same(steps[last + 1], here)) last++;
+  return last > first ? { at: index - first + 1, of: last - first + 1 } : null;
 }
 
 /** Cards put to one side that are still to come after step `index`. */
