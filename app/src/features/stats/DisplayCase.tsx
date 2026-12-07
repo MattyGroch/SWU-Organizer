@@ -16,10 +16,16 @@ const CAROUSEL_QUERY = '(max-width: 1099.98px)';
 const GLIDE_PX_PER_SEC = 40;
 const PAUSE_AFTER_TOUCH_MS = 5000;
 
+/** `matchMedia` is missing in some environments (jsdom); treat those as wide. */
+function mediaQuery(query: string): MediaQueryList | null {
+  return typeof window.matchMedia === 'function' ? window.matchMedia(query) : null;
+}
+
 function useIsCarousel(): boolean {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(CAROUSEL_QUERY).matches);
+  const [narrow, setNarrow] = useState(() => mediaQuery(CAROUSEL_QUERY)?.matches ?? false);
   useEffect(() => {
-    const mq = window.matchMedia(CAROUSEL_QUERY);
+    const mq = mediaQuery(CAROUSEL_QUERY);
+    if (!mq) return;
     const on = () => setNarrow(mq.matches);
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
@@ -50,7 +56,7 @@ function useCarousel(
     el.scrollLeft = home();
     let pos = el.scrollLeft;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = mediaQuery('(prefers-reduced-motion: reduce)')?.matches ?? false;
     let held = false;
     let hovering = false;
     let pausedUntil = 0;
