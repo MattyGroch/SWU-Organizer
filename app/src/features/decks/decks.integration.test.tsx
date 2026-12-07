@@ -162,9 +162,10 @@ describe('decks tab, end to end', () => {
     expect(within(item).getByRole('button', { name: /Krennic Troopers/ })).toBeInTheDocument();
     // 3 Death Troopers wanted, 1 owned.
     expect(within(item).getByText('need 2 to buy')).toBeInTheDocument();
-    // The fixture is Spark of Rebellion cards, which have rotated out of Premier: still Premier, but flagged.
-    expect(within(item).getByText('Premier')).toBeInTheDocument();
-    expect(within(item).getByLabelText('Contains non-legal cards')).toBeInTheDocument();
+    // The fixture is Spark of Rebellion cards, which have rotated out of Premier, so auto-detect
+    // saves it as Eternal, where every card is legal and nothing is flagged.
+    expect(within(item).getByText('Eternal')).toBeInTheDocument();
+    expect(within(item).queryByLabelText('Contains non-legal cards')).not.toBeInTheDocument();
     // Saving closes the Import popup.
     expect(screen.queryByRole('dialog', { name: 'Import a decklist' })).not.toBeInTheDocument();
   });
