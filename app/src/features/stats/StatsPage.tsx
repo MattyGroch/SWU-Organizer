@@ -105,7 +105,7 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
   const highlights = useMemo(() => collectionHighlights(allSets, ownership), [allSets, ownership]);
   const promoArt = usePromoArt();
   const display = useMemo(
-    () => displayCards(allSets, ownership, 8, promoArt),
+    () => displayCards(allSets, ownership, 9, promoArt),
     [allSets, ownership, promoArt],
   );
   const completions = useMemo(() => setCompletions(shownSets, ownership), [shownSets, ownership]);
