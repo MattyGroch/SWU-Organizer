@@ -142,6 +142,23 @@ function section(row: BulkRow): number {
   }
 }
 
+/**
+ * The one rarity every card in a section shares, where there is one. Leaders and bases
+ * come in any rarity, and "Common & Uncommon" is two, so those have none.
+ */
+export function sectionRarity(key: BulkSectionKey): 'Legendary' | 'Rare' | 'Special' | undefined {
+  switch (key) {
+    case 'legendary':
+      return 'Legendary';
+    case 'rare':
+      return 'Rare';
+    case 'special':
+      return 'Special';
+    default:
+      return undefined;
+  }
+}
+
 export type BulkSection = {
   key: BulkSectionKey;
   label: string;

@@ -262,8 +262,9 @@
     gap: var(--space-2);
   }
 
+  /* Search gets a row of its own; the min price and sort toggle share the one under it. */
   .search {
-    flex: 1 1 9rem;
+    flex: 1 1 100%;
     min-width: 0;
   }
 }
@@ -333,5 +334,172 @@
     width: 1px;
     padding-left: var(--space-1);
     padding-right: var(--space-2);
+  }
+}
+
+/*
+ * Phones: a table of eight columns is wider than the screen, so each row becomes a
+ * two-line card instead. Line one: tick, rarity, name (with its subtitle and set number)
+ * and the count with its − button. Line two: aspects, copies out in decks, value.
+ */
+@media (max-width: 760px) {
+  .scroller {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .table,
+  .table tbody,
+  .table thead,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  /* The column headings are redundant on cards; only select-all survives, as a bar. */
+  .table thead tr {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    background: var(--color-surface-sunken);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table thead th {
+    display: none;
+  }
+
+  .table thead th.pick {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: auto;
+    /* Lines the box up with the section headers' boxes below. */
+    padding: 0 0 0 var(--space-1);
+    border-bottom: 0;
+    background: none;
+    white-space: nowrap;
+  }
+
+  .table thead th.pick::after {
+    content: 'Select all shown';
+    font-size: var(--font-size-xs);
+    font-weight: 400;
+  }
+
+  .table tbody tr:not(.sectionRow) {
+    display: grid;
+    /* tick | rarity | room for two aspect icons beside it | name and value | count */
+    grid-template-columns: 36px 1.5rem 2rem minmax(0, 1fr) auto;
+    column-gap: var(--space-2);
+    row-gap: var(--space-1);
+    align-items: start;
+    padding: var(--space-2) var(--space-1);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table tbody tr:not(.sectionRow) > td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  /* The set number shows under the name instead (`narrowWhere`). */
+  .table td.where {
+    display: none;
+  }
+
+  .table td.pick {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: auto;
+  }
+
+  .table td.rarityCol {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+    padding-top: 2px;
+  }
+
+  .table td.name {
+    grid-column: 3 / span 2;
+    grid-row: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Under a header that already names the rarity the badge is left out; the name moves up. */
+  .table td.rarityCol:empty + td.name {
+    grid-column: 2 / span 3;
+  }
+
+  .table td.boxCol {
+    grid-column: 5;
+    grid-row: 1 / span 2;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .table td.aspectCol {
+    grid-column: 2 / span 2;
+    grid-row: 2;
+    align-self: center;
+  }
+
+  .table td.decks {
+    grid-column: 4;
+    grid-row: 2;
+    width: auto;
+    justify-self: end;
+    text-align: right;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-xs);
+  }
+
+  .table td.decks:empty {
+    display: none;
+  }
+
+  .table td.decks:not(:empty)::before {
+    content: 'In decks: ';
+  }
+
+  .table td.value {
+    grid-column: 4;
+    grid-row: 2;
+    /* Anchored left, so a long printings label in the box column can't move it. */
+    justify-self: start;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-xs);
+  }
+
+  .boxCell {
+    align-items: flex-end;
+  }
+
+  .table .sectionRow {
+    display: block;
+  }
+
+  /*
+   * The current section's header pins under the app bar while its cards scroll by, and
+   * the next section's header pushes it off, so you always know which one you're in. The
+   * row is what sticks: a cell can only move within its row, a row within its section.
+   */
+  .table .sectionRow {
+    display: block;
+    position: sticky;
+    top: var(--app-header-height, 0px);
+    z-index: 2;
+    box-shadow: var(--shadow-sticky);
+  }
+
+  .table .sectionRow th {
+    display: block;
+    position: static;
+    border-bottom: 1px solid var(--color-border);
   }
 }
