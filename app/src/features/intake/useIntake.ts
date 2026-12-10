@@ -2,8 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 
 import { db, type IntakeBatch, type IntakeLine } from '~/data/db';
+import { onDeckLibraryChanged, onInventoryChanged } from '~/data/changes';
 import { readDeckLibrary } from '~/data/deckLibrary';
-import { findOrphans, type Orphan } from '~/domain/ledger';
+import { findOrphans, orphanCount, type Orphan } from '~/domain/ledger';
 
 export type BatchWithLines = IntakeBatch & { lines: IntakeLine[]; copies: number };
 
@@ -99,6 +100,45 @@ export function useOrphans(): Orphan[] {
   }, [tick]);
 
   return orphans;
+}
+
+/**
+ * Just the count, for the nav badge, without any database observer: the badge sits on every
+ * page, so it must not add work to the writes other pages make. It rescans once local writes
+ * pause, and again when the tab regains focus or becomes visible, which is when a sync pull
+ * from another device would have landed. The Intake page itself stays live (`useOrphans`).
+ */
+export function useOrphanCount(): number {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scan = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        void loadOrphans().then((found) => {
+          if (!cancelled) setCount(orphanCount(found));
+        });
+      }, ORPHAN_SCAN_DELAY_MS);
+    };
+    scan();
+    const stops = [onInventoryChanged(scan), onDeckLibraryChanged(scan)];
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') scan();
+    };
+    window.addEventListener('focus', scan);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      for (const stop of stops) stop();
+      window.removeEventListener('focus', scan);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  return count;
 }
 
 const sameOrphans = (a: Orphan[], b: Orphan[]) => JSON.stringify(a) === JSON.stringify(b);
