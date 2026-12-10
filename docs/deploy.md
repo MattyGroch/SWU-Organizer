@@ -5,7 +5,7 @@ Production runs on one Docker host with Compose behind Traefik: the app containe
 ## Where it runs
 
 - **Host:** the `docker` VM (ID 120) on the Proxmox host `pve`, at 192.168.5.10. `ssh docker` reaches it as root; `ssh proxmox` reaches `pve`.
-- **Portainer:** `https://192.168.5.10:9443`. The deployment is the stack `swu-organizer` (stack ID 7) on the `local` environment (ID 3). It is a git stack: Portainer pulls `docker-compose.yml` from `main` of this repo. Portainer keeps its own copy of the files in its data volume, so the host has **no checkout** of the repo (there is no `/opt/swu-organizer`).
+- **Portainer:** `https://192.168.5.10:9443`. The deployment is the stack `swu-organizer` (stack ID 7) on the `local` environment (ID 3). It is a git stack pinned to a release tag: Portainer pulls `docker-compose.yml` from `refs/tags/vX.Y.Z` of this repo, not from `main` (see "Beta" and "Promoting to production"). Portainer keeps its own copy of the files in its data volume, so the host has **no checkout** of the repo (there is no `/opt/swu-organizer`).
 - **Settings** (`SESSION_SECRET`, the Google OAuth values, `ALLOWED_EMAILS`, the redirect URLs) are the stack's **Environment variables** in Portainer, not a `.env` file. `.env.example` lists the names.
 - **Data:** the API's SQLite files are in `/var/config/swu-organizer/` on the VM (`swu.db`, with `-wal` and `-shm` beside it while it runs), and snapshots go in `snapshots/` beside them.
 - **Access for scripts and sessions:** a Portainer access token (My account → Access tokens) sent as an `X-API-Key` header. Matt's is in `~/.portainer_api_key`; never print it or commit it.
@@ -14,40 +14,53 @@ Production runs on one Docker host with Compose behind Traefik: the app containe
 
 1. A PR merges to `main` (a feature, or the daily data refresh with a new set).
 2. `docker-publish.yml` builds the image and pushes `latest`, `main` and `sha-<commit>` (release tags `v*.*.*` push that tag too), which takes about five minutes.
-3. The workflow's last step, "Trigger Portainer redeploy", POSTs to the stack's webhook (the repo secret `PORTAINER_WEBHOOK_URL`). Portainer pulls `main` and redeploys the stack, which recreates the containers: a few seconds' downtime. The step runs for pushes to `main` and for manual runs, never for tags, and the job fails if the secret is missing.
+3. The workflow's last step, "Trigger beta redeploy", POSTs to the **beta** stack's webhook (the repo secret `PORTAINER_BETA_WEBHOOK_URL`). Portainer pulls `main` and redeploys the beta stack, which recreates its containers. The step runs for pushes to `main` and for manual runs, never for tags, and the job fails if the secret is missing.
 
-**Every merge therefore reaches prod within minutes**, not within a day. Snapshot before merging, not after.
+**A merge therefore reaches beta within minutes, and production not at all.** Production moves only when a release tag is promoted (see "Promoting to production"). Snapshot before promoting, not before merging.
 
-Watchtower still runs on the host as a fallback. The app service is labelled `com.centurylinklabs.watchtower.enable=true`, so it also picks up a newer `latest` on its own schedule; the API carries `…=false`. Watchtower's schedule is its own container's setting, not part of this repo.
+Watchtower runs on the host and follows whichever tag each app container uses: `latest` on beta, the pinned tag on production, so it can't move production. The app services carry `com.centurylinklabs.watchtower.enable=true`; the APIs carry `…=false` (they are built from the stack's checkout). Watchtower's schedule is its own container's setting, not part of this repo.
+
+The secret `PORTAINER_WEBHOOK_URL` (production's webhook) is no longer used by any workflow. Keep it only if you want a way to redeploy production's current tag by hand.
 
 ## Beta
 
-> **Being set up, issue #257.** Until the steps below are done, production still deploys on every merge. This section describes the target and what is already in the repo.
-
-`swu-beta.mattyflix.com` is a second stack on the same host and Traefik, from `docker-compose.beta.yml`. It tracks `main`, so every merge lands there first; production is pinned to a release tag and moves only when promoted.
+`swu-beta.mattyflix.com` is a second stack on the same host and Traefik, from `docker-compose.beta.yml` (issue #257). It tracks `main`, so every merge lands there first; production is pinned to a release tag and moves only when promoted.
 
 - **Separate from production:** its own project name (`swu-organizer-beta`), containers, Traefik routers, data folder (`/var/config/swu-organizer-beta`) and Portainer environment variables. It never touches production's database. Browser storage is per site, so beta's IndexedDB is separate too, and the app shows a **BETA** marker next to the title on that host.
 - **Settings:** the same variable names as production, set in the beta stack's own Environment variables: a different `SESSION_SECRET`, `OAUTH_REDIRECT=https://swu-beta.mattyflix.com/api/auth/callback`, `POST_LOGIN_REDIRECT=https://swu-beta.mattyflix.com/`. The Google OAuth client must list the beta redirect URI.
-- **Data:** seed beta's `swu.db` from a snapshot of production's (see "Snapshot the database") so migrations and new features run on real data. Copy the three files into `/var/config/swu-organizer-beta/` with the beta API stopped. Reseed whenever you want a fresh copy.
+- **No `SWU_APP_TAG` on beta**, so it follows `latest`. Set it only to freeze beta on a build for a while.
+- **Data:** beta's `swu.db` was seeded from a snapshot of production's, so migrations and new features run on real data. To reseed (needs Matt's go-ahead, since it stops production's API for about twenty seconds):
 
-### Rollout order
+```bash
+ssh docker
+P=/var/config/swu-organizer; B=/var/config/swu-organizer-beta
+snap=$P/snapshots/$(date +%F-%H%M)-pre-beta-seed
+docker stop swu-api-beta swu-api
+mkdir -p "$snap" && cp -a $P/swu.db* "$snap"/
+docker start swu-api                      # production is back; the rest is beta's folder
+d=$B/old-$(date +%F-%H%M); mkdir -p $d && mv $B/swu.db* $d/
+cp -a "$snap"/swu.db* $B/
+docker start swu-api-beta
+```
 
-1. **Pin production first.** Set `SWU_APP_TAG` to a release tag, and point stack 7's git reference at the same tag, on the commit that is live now. Nothing visibly changes. Doing this before anything else matters: Watchtower follows `latest` for the app, so an unpinned production keeps moving.
-2. Create the beta stack in Portainer (git stack, `main`, compose path `docker-compose.beta.yml`, its environment variables), and enable its webhook. Add the repo secret `PORTAINER_BETA_WEBHOOK_URL`.
-3. Seed beta's database.
-4. Switch `docker-publish.yml` from production's webhook to the beta one, and update this page and `CLAUDE.md` (a merge reaches beta, not production).
-5. Merge something small and confirm beta updates and production does not.
+Check `docker ps` for both APIs to report healthy, then sign in on beta and choose the cloud copy at the first-sync prompt (beta's browser storage is separate from production's).
 
 ### Promoting to production
 
-Tag a commit that has been on beta (`vX.Y.Z`; the publish workflow pushes the image for the tag), then in stack 7 set the git reference and `SWU_APP_TAG` to that tag and **Update the stack**. Snapshot first if the release changes stored data. Rolling back is the same step with an older tag.
+1. Make sure the commit has been on beta, and that what you changed works there. Test migrations on a fresh reseed if the release changes stored data.
+2. **Snapshot the database** if the release touches stored data (see below).
+3. Tag it: create `vX.Y.Z` on that commit on GitHub. The publish workflow builds and pushes the image for the tag; wait for that run to succeed. **Do this before step 4**, or the app container has no image to pull.
+4. In stack 7 (Portainer), set the git **Repository reference** to `refs/tags/vX.Y.Z` and the Environment variable `SWU_APP_TAG` to `vX.Y.Z`, then **Update the stack**. The containers are recreated: a few seconds' downtime.
+5. Check production: the site loads, `/api/auth/me` returns 401 signed out, and the app container's image is the new tag.
+
+New sets from the daily data PR and everything else reach production only this way. Rolling back is the same step with the previous tag (see "Rolling back the app").
 
 ## Everyday deploys
 
-- **Merge** and wait: it is live once the "Publish Docker image" run finishes.
-- **Redeploy without a merge:** re-run "Publish Docker image" on `main` (it has a manual trigger and fires the webhook), or open the stack in Portainer and choose **Pull and redeploy**.
-- **Compose or environment changes:** a merged compose change arrives with the next redeploy. Environment variables are edited in the stack's editor in Portainer, then **Update the stack**.
-- **API changes** (`server/`) ship in the same redeploy, and they usually change stored data, so snapshot first. After a server change, check that the API image was rebuilt: `ssh docker docker image inspect swu-organizer-swu-api --format '{{.Created}}'`.
+- **Merge** and wait: it is on **beta** once the "Publish Docker image" run finishes. Production does not change.
+- **Redeploy beta without a merge:** re-run "Publish Docker image" on `main` (it has a manual trigger and fires beta's webhook), or open the beta stack in Portainer and choose **Pull and redeploy**.
+- **Compose or environment changes:** for beta, a merged compose change arrives with the next redeploy. Production's compose file comes from its pinned tag, so a change reaches it only when you promote a tag that includes it. Environment variables are edited in each stack's editor in Portainer, then **Update the stack**.
+- **API changes** (`server/`) usually change stored data. They reach beta on merge, where they run against a copy of your data, and production only on promotion, so snapshot before promoting. After a server change, check that the API image was rebuilt: `ssh docker docker image inspect swu-organizer-beta-swu-api-beta --format '{{.Created}}'` (beta) or `swu-organizer-swu-api` (production).
 
 ## Snapshot the database
 
@@ -71,13 +84,13 @@ The server copy only holds what has synced. Also choose **Download backup** in t
 
 ## Trying a branch before merging
 
-Prod has no checkout to build from, so try a branch with its own dev server against a local API (see `CLAUDE.md`). `docker-compose.build.yml` builds a checkout instead of pulling the published image, for a machine that has one; it is not used on prod.
+Neither stack has a checkout to build from, so try a branch with its own dev server against a local API (see `CLAUDE.md`). Once merged, a change reaches beta first. `docker-compose.build.yml` builds a checkout instead of pulling the published image, for a machine that has one; it is not used on prod or beta.
 
 ## Rolling back the app
 
-Every merge stays on Docker Hub under a fixed tag. In Portainer, open the stack's Environment variables, add `SWU_APP_TAG` set to a tag, such as `v2.0.0` or `sha-6be7a7f`, and **Update the stack**. The variable stays across redeploys, so later merges don't move the app off the pinned tag, and Watchtower follows the pinned tag too. Delete the variable and update the stack again to follow `latest` once the fix is merged.
+Production is pinned to a release tag, so rolling back is promoting an older one: in stack 7 set the **Repository reference** to `refs/tags/<older tag>` (for example `refs/tags/v2.0.0`) and `SWU_APP_TAG` to the same tag, then **Update the stack**. Every merge also stays on Docker Hub as `sha-<commit>` if you need a build between tags; for that tag the commit and set the reference to it.
 
-This rolls back the app image only. The API is built from `server/` in the stack's checkout of `main`, and the database doesn't roll back; restore a snapshot for that.
+This rolls back the app image and the API code together (both come from the tag). The database doesn't roll back; restore a snapshot for that, and note that a newer server may already have migrated it.
 
 ## First v2 deploy (clean database)
 
@@ -127,7 +140,7 @@ Finally, in the browser: on `localhost:5173` choose **Download backup**; on `swu
 
 ## Card data
 
-The card catalog updates through the daily data PR (`update-sets.yml`). A new set joins it only once every card is listed and every picture is on the CDN (`scripts/check-readiness.mjs`), so prerelease listings wait. Merging the PR publishes a new image, which Watchtower deploys. Prices refresh inside the running app container every 24 hours on their own.
+The card catalog updates through the daily data PR (`update-sets.yml`). A new set joins it only once every card is listed and every picture is on the CDN (`scripts/check-readiness.mjs`), so prerelease listings wait. Merging the PR publishes a new image, which reaches **beta** at once and **production only when you promote a tag**, so a new set shows up in production with the next release. Prices refresh inside the running app container every 24 hours on their own.
 
 ## Rolling back to v1
 
