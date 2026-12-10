@@ -1,5 +1,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
 
+import { Checkbox } from '~/ui/Checkbox';
+
 import styles from './DonorOrderList.module.css';
 
 type Donor = { id: string; name: string };
@@ -8,6 +10,9 @@ type Props = {
   donors: readonly Donor[];
   /** The decks' ids in their new order. */
   onReorder: (ids: string[]) => void;
+  /** Decks marked "don't touch". */
+  excluded: ReadonlySet<string>;
+  onToggleExcluded: (id: string) => void;
 };
 
 /** The row being held: a faded copy follows the pointer while its slot waits in the list. */
@@ -29,7 +34,7 @@ type Held = {
  * the handle, so a finger elsewhere still scrolls. The grip takes the arrow keys too.
  * Rank 1 is drawn on first.
  */
-export function DonorOrderList({ donors, onReorder }: Props) {
+export function DonorOrderList({ donors, onReorder, excluded, onToggleExcluded }: Props) {
   const [held, setHeld] = useState<Held | null>(null);
 
   const move = (id: string, to: number) => {
@@ -41,7 +46,10 @@ export function DonorOrderList({ donors, onReorder }: Props) {
   };
 
   const onPointerDown = (event: PointerEvent<HTMLLIElement>, id: string) => {
-    const onGrip = (event.target as HTMLElement).closest('button') !== null;
+    const target = event.target as HTMLElement;
+    // The tick box is its own control, not a handle.
+    if (target.closest('label')) return;
+    const onGrip = target.closest('button') !== null;
     if (event.pointerType !== 'mouse' && !onGrip) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -88,7 +96,12 @@ export function DonorOrderList({ donors, onReorder }: Props) {
           <li
             key={donor.id}
             data-donor={donor.id}
-            className={held?.id === donor.id ? styles.slot : styles.row}
+            className={[
+              held?.id === donor.id ? styles.slot : styles.row,
+              excluded.has(donor.id) && styles.excluded,
+            ]
+              .filter(Boolean)
+              .join(' ')}
             onPointerDown={(event) => onPointerDown(event, donor.id)}
             onPointerMove={onPointerMove}
             onPointerUp={() => setHeld(null)}
@@ -96,6 +109,13 @@ export function DonorOrderList({ donors, onReorder }: Props) {
           >
             <span className={styles.rank}>{index + 1}</span>
             <span className={styles.name}>{donor.name}</span>
+            <label className={styles.exclude}>
+              <Checkbox
+                checked={excluded.has(donor.id)}
+                onChange={() => onToggleExcluded(donor.id)}
+              />
+              <span>Don’t touch</span>
+            </label>
             <button
               type="button"
               className={styles.grip}

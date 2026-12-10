@@ -69,3 +69,21 @@
   /* Lets a finger drag the row instead of scrolling the dialog. */
   touch-action: none;
 }
+
+.exclude {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+/* A deck marked don't-touch: still listed, visibly out of play. */
+.excluded .rank,
+.excluded .name {
+  opacity: 0.45;
+}
+
+.excluded .name {
+  text-decoration: line-through;
+}

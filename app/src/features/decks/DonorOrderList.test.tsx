@@ -11,17 +11,31 @@ const donors = [
 
 describe('DonorOrderList', () => {
   it('numbers the decks in rank order', () => {
-    render(<DonorOrderList donors={donors} onReorder={() => {}} />);
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent?.replace('⠿', ''))).toEqual([
-      '1Alpha',
-      '2Bravo',
-      '3Charlie',
-    ]);
+    render(
+      <DonorOrderList
+        donors={donors}
+        onReorder={() => {}}
+        excluded={new Set()}
+        onToggleExcluded={() => {}}
+      />,
+    );
+    expect(
+      screen
+        .getAllByRole('listitem')
+        .map((li) => li.textContent?.replace('⠿', '').replace('Don’t touch', '')),
+    ).toEqual(['1Alpha', '2Bravo', '3Charlie']);
   });
 
   it('moves a deck with the arrow keys on its grip, and stops at the ends', () => {
     const onReorder = vi.fn();
-    render(<DonorOrderList donors={donors} onReorder={onReorder} />);
+    render(
+      <DonorOrderList
+        donors={donors}
+        onReorder={onReorder}
+        excluded={new Set()}
+        onToggleExcluded={() => {}}
+      />,
+    );
     fireEvent.keyDown(screen.getByRole('button', { name: /Reorder Charlie/ }), { key: 'ArrowUp' });
     expect(onReorder).toHaveBeenLastCalledWith(['a', 'c', 'b']);
     onReorder.mockClear();
@@ -31,7 +45,14 @@ describe('DonorOrderList', () => {
 
   it('drops a held row where its height lands among the others', () => {
     const onReorder = vi.fn();
-    render(<DonorOrderList donors={donors} onReorder={onReorder} />);
+    render(
+      <DonorOrderList
+        donors={donors}
+        onReorder={onReorder}
+        excluded={new Set()}
+        onToggleExcluded={() => {}}
+      />,
+    );
     const rows = screen.getAllByRole('listitem');
     rows.forEach((row, i) => {
       row.getBoundingClientRect = () =>
@@ -43,5 +64,21 @@ describe('DonorOrderList', () => {
     fireEvent.pointerDown(first, { pointerType: 'mouse', button: 0, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(first, { pointerType: 'mouse', clientX: 10, clientY: 70 });
     expect(onReorder).toHaveBeenLastCalledWith(['b', 'a', 'c']);
+  });
+
+  it('ticks a deck as do-not-touch', () => {
+    const toggle = vi.fn();
+    render(
+      <DonorOrderList
+        donors={donors}
+        onReorder={() => {}}
+        excluded={new Set(['b'])}
+        onToggleExcluded={toggle}
+      />,
+    );
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([false, true, false]);
+    fireEvent.click(boxes[0]!);
+    expect(toggle).toHaveBeenCalledWith('a');
   });
 });

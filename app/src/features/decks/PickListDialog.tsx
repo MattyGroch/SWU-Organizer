@@ -70,19 +70,20 @@ type Named = { name: string; subtitle?: string; type?: string; aspects?: string[
  * Deconstruct sends each copy back where it came from: the binder, or the bulk box.
  */
 const DONOR_ORDER_KEY = 'swu.donorOrder';
+const DONOR_EXCLUDED_KEY = 'swu.donorExcluded';
 
-function loadDonorOrder(): string[] {
+function loadDonorOrder(key = DONOR_ORDER_KEY): string[] {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(DONOR_ORDER_KEY) ?? '[]');
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
     return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
   } catch {
     return [];
   }
 }
 
-function saveDonorOrder(ids: string[]) {
+function saveDonorOrder(ids: string[], key = DONOR_ORDER_KEY) {
   try {
-    localStorage.setItem(DONOR_ORDER_KEY, JSON.stringify(ids));
+    localStorage.setItem(key, JSON.stringify(ids));
   } catch {
     // Private mode or a full store: the order just won't be remembered.
   }
@@ -111,7 +112,11 @@ export function PickListDialog({
   /** In deck-first mode every deck offer counts as taken, except these. */
   const [declined, setDeclined] = useState<Set<string>>(() => new Set());
   /** Deck ids in the order other built decks are drawn on, first to last. */
-  const [donorOrder, setDonorOrder] = useState<string[]>(loadDonorOrder);
+  const [donorOrder, setDonorOrder] = useState<string[]>(() => loadDonorOrder());
+  /** Decks marked "don't touch": never offered, whatever the mode. */
+  const [donorExcluded, setDonorExcluded] = useState<Set<string>>(
+    () => new Set(loadDonorOrder(DONOR_EXCLUDED_KEY)),
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -133,10 +138,21 @@ export function PickListDialog({
             library,
             homes,
             includeSideboard,
-            preferDecks ? { declined, order: donorOrder } : undefined,
+            preferDecks ? { declined } : undefined,
+            { order: donorOrder, exclude: donorExcluded },
           )
         : [],
-    [mode, deck, library, homes, includeSideboard, preferDecks, declined, donorOrder],
+    [
+      mode,
+      deck,
+      library,
+      homes,
+      includeSideboard,
+      preferDecks,
+      declined,
+      donorOrder,
+      donorExcluded,
+    ],
   );
 
   /** Other built decks that can lend, in the order they are drawn on. */
@@ -512,14 +528,25 @@ export function PickListDialog({
             <span>Take from other built decks before the binder</span>
           </label>
 
-          {preferDecks && donors.length > 1 && (
+          {donors.length > 0 && (
             <div className={styles.donorOrder}>
-              <p className={styles.donorHint}>Pull from decks in this order:</p>
+              <p className={styles.donorHint}>
+                Your other built decks
+                {preferDecks && donors.length > 1 && ', pulled from in this order'}. Tick “Don’t
+                touch” to keep one out of this build.
+              </p>
               <DonorOrderList
                 donors={donors}
+                excluded={donorExcluded}
                 onReorder={(ids) => {
                   setDonorOrder(ids);
                   saveDonorOrder(ids);
+                }}
+                onToggleExcluded={(id) => {
+                  const next = new Set(donorExcluded);
+                  if (!next.delete(id)) next.add(id);
+                  setDonorExcluded(next);
+                  saveDonorOrder([...next], DONOR_EXCLUDED_KEY);
                 }}
               />
             </div>
