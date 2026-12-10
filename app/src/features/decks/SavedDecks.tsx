@@ -33,6 +33,7 @@ import { useToast } from '~/ui/toastContext';
 
 import { AspectIcons } from '../binder/AspectIcons';
 
+import { DeckPrintingsDialog } from './DeckPrintingsDialog';
 import { DeckMenu } from './DeckMenu';
 import { DeckRowsTable, type BoxColumn } from './DeckRowsTable';
 import { DECK_GROUPS, groupDecks, type DeckGroupKey } from './deckGroups';
@@ -652,6 +653,7 @@ function SavedDeckItem({
   const showToast = useToast();
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState(deck.name);
+  const [showPrintings, setShowPrintings] = useState(false);
 
   const needed = cardsNeeded(deck, owned);
   const sideNeeded = sideboardNeeded(deck, owned);
@@ -786,6 +788,24 @@ function SavedDeckItem({
 
         <span className={styles.status}>
           <StatusText deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />
+          {deck.constructed && deck.pulledCards.length > 0 && (
+            <button
+              type="button"
+              className={styles.statusLink}
+              aria-label="Show printings in this deck"
+              title="Which printing of each card is in this deck"
+              onClick={() => setShowPrintings(true)}
+            >
+              ⓘ
+            </button>
+          )}
+          {showPrintings && (
+            <DeckPrintingsDialog
+              deck={deck}
+              lookup={lookup}
+              onClose={() => setShowPrintings(false)}
+            />
+          )}
           {upgrades.length > 0 && (
             <button
               type="button"
