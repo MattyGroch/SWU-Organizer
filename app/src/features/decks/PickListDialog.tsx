@@ -32,6 +32,7 @@ import { Checkbox } from '~/ui/Checkbox';
 import { useToast } from '~/ui/toastContext';
 
 import { AspectIcons } from '../binder/AspectIcons';
+import { DonorOrderList } from './DonorOrderList';
 import styles from './PickListDialog.module.css';
 
 type Props = {
@@ -149,13 +150,6 @@ export function PickListDialog({
       ),
     [library, deck.id, donorOrder],
   );
-
-  const moveDonor = (index: number, by: -1 | 1) => {
-    const ids = donors.map((donor) => donor.id);
-    [ids[index], ids[index + by]] = [ids[index + by]!, ids[index]!];
-    setDonorOrder(ids);
-    saveDonorOrder(ids);
-  };
 
   const binderGroups = useMemo(() => groupInBinderOrder(plan, setOrder), [plan, setOrder]);
   const deckOffers = plan.flatMap((line) =>
@@ -521,29 +515,13 @@ export function PickListDialog({
           {preferDecks && donors.length > 1 && (
             <div className={styles.donorOrder}>
               <p className={styles.donorHint}>Pull from decks in this order:</p>
-              <ol className={styles.donorList}>
-                {donors.map((donor, index) => (
-                  <li key={donor.id}>
-                    <span className={styles.donorName}>{donor.name}</span>
-                    <button
-                      type="button"
-                      aria-label={`Move ${donor.name} up`}
-                      disabled={index === 0}
-                      onClick={() => moveDonor(index, -1)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Move ${donor.name} down`}
-                      disabled={index === donors.length - 1}
-                      onClick={() => moveDonor(index, 1)}
-                    >
-                      ↓
-                    </button>
-                  </li>
-                ))}
-              </ol>
+              <DonorOrderList
+                donors={donors}
+                onReorder={(ids) => {
+                  setDonorOrder(ids);
+                  saveDonorOrder(ids);
+                }}
+              />
             </div>
           )}
 

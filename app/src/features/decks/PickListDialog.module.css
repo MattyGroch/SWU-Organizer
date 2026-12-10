@@ -218,19 +218,3 @@
   font-size: 0.85rem;
   opacity: 0.8;
 }
-
-.donorList {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.donorList li {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0.15rem 0;
-}
-
-.donorName {
-  flex: 1;
-}
