@@ -6,6 +6,9 @@ import { deckPrintings, type PrintingEntry } from '~/domain/deckPrintings';
 import type { SavedDeck } from '~/domain/decks';
 import type { SetKey } from '~/domain/types';
 
+import { AspectIcons } from '../binder/AspectIcons';
+import { accentText, setAccent } from '../binder/setAccent';
+
 import styles from './DeckPrintingsDialog.module.css';
 
 type Props = {
@@ -22,6 +25,22 @@ const entryLabel = (entry: PrintingEntry) =>
 export function DeckPrintingsDialog({ deck, lookup, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { rows, totals, unrecorded } = useMemo(() => deckPrintings(deck), [deck]);
+  /** Rows grouped by set in catalog order, each set's cards in card-number order. */
+  const groups = useMemo(() => {
+    const order = [...lookup.keys()];
+    const rank = (key: SetKey) => {
+      const at = order.indexOf(key);
+      return at < 0 ? order.length : at;
+    };
+    const bySet = new Map<SetKey, typeof rows>();
+    for (const row of rows) bySet.set(row.setKey, [...(bySet.get(row.setKey) ?? []), row]);
+    return [...bySet]
+      .sort(([a], [b]) => rank(a) - rank(b))
+      .map(([setKey, list]) => ({
+        setKey,
+        rows: [...list].sort((a, b) => a.baseNumber - b.baseNumber),
+      }));
+  }, [rows, lookup]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -53,22 +72,39 @@ export function DeckPrintingsDialog({ deck, lookup, onClose }: Props) {
           Shows the kind of printing (Hyperspace, Foil, …), not the exact card number. To swap one,
           use “bling potential” on the deck.
         </p>
-        <ul className={styles.list}>
-          {rows.map((row) => (
-            <li key={`${row.setKey}:${row.baseNumber}`} className={styles.row}>
-              <span className={styles.name}>
-                {lookup.get(row.setKey)?.byNumber.get(row.baseNumber)?.Name ??
-                  `${row.setKey} #${row.baseNumber}`}
-              </span>
-              <span className={styles.printings}>
-                {[
-                  ...row.printings.map(entryLabel),
-                  ...(row.unrecorded > 0 ? [`${row.unrecorded}× not recorded`] : []),
-                ].join(', ')}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {groups.map((group) => {
+          const accent = setAccent(group.setKey);
+          return (
+            <section key={group.setKey} className={styles.group}>
+              <h3
+                className={styles.setHeading}
+                style={accent ? { background: accent, color: accentText(accent) } : undefined}
+              >
+                {group.setKey}
+              </h3>
+              <ul className={styles.list}>
+                {group.rows.map((row) => {
+                  const card = lookup.get(row.setKey)?.byNumber.get(row.baseNumber);
+                  return (
+                    <li key={row.baseNumber} className={styles.row}>
+                      <span className={styles.name}>
+                        <AspectIcons aspects={card?.Aspects} className={styles.aspects} />
+                        {card?.Name ?? `#${row.baseNumber}`}
+                        {card?.Type && <span className={styles.type}>{card.Type}</span>}
+                      </span>
+                      <span className={styles.printings}>
+                        {[
+                          ...row.printings.map(entryLabel),
+                          ...(row.unrecorded > 0 ? [`${row.unrecorded}× not recorded`] : []),
+                        ].join(', ')}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     </dialog>
   );
