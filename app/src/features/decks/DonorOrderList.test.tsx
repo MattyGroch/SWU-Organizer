@@ -28,4 +28,20 @@ describe('DonorOrderList', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: /Reorder Alpha/ }), { key: 'ArrowUp' });
     expect(onReorder).not.toHaveBeenCalled();
   });
+
+  it('drops a held row where its height lands among the others', () => {
+    const onReorder = vi.fn();
+    render(<DonorOrderList donors={donors} onReorder={onReorder} />);
+    const rows = screen.getAllByRole('listitem');
+    rows.forEach((row, i) => {
+      row.getBoundingClientRect = () =>
+        ({ top: i * 40, height: 40, left: 0, width: 200 }) as DOMRect;
+      row.setPointerCapture = () => {};
+    });
+    const first = rows[0]!;
+    // Pick up Alpha with the mouse, then carry it below Bravo's middle but above Charlie's.
+    fireEvent.pointerDown(first, { pointerType: 'mouse', button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(first, { pointerType: 'mouse', clientX: 10, clientY: 70 });
+    expect(onReorder).toHaveBeenLastCalledWith(['b', 'a', 'c']);
+  });
 });

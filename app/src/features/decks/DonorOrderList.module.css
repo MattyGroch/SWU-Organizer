@@ -5,7 +5,8 @@
 }
 
 .row,
-.dragging {
+.slot,
+.ghost {
   display: flex;
   gap: var(--space-2);
   align-items: center;
@@ -16,9 +17,28 @@
   background: var(--color-surface-sunken);
 }
 
-.dragging {
+.row {
+  cursor: grab;
+  user-select: none;
+}
+
+/* Where the held row will land: a faded outline of it. */
+.slot {
+  border-style: dashed;
+  opacity: 0.35;
+  user-select: none;
+}
+
+/* The faded copy that follows the pointer. */
+.ghost {
+  position: fixed;
+  z-index: 10;
+  margin: 0;
+  opacity: 0.75;
   border-color: var(--color-accent);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+  cursor: grabbing;
 }
 
 .rank {
@@ -48,8 +68,4 @@
   cursor: grab;
   /* Lets a finger drag the row instead of scrolling the dialog. */
   touch-action: none;
-}
-
-.dragging .grip {
-  cursor: grabbing;
 }

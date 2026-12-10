@@ -10,12 +10,27 @@ type Props = {
   onReorder: (ids: string[]) => void;
 };
 
+/** The row being held: a faded copy follows the pointer while its slot waits in the list. */
+type Held = {
+  id: string;
+  /** Where the copy's top-left sits, in viewport pixels. */
+  x: number;
+  y: number;
+  /** Where inside the row it was grabbed, so it doesn't jump to the pointer. */
+  dx: number;
+  dy: number;
+  width: number;
+  height: number;
+};
+
 /**
- * A ranked list you reorder by dragging a row's grip, by touch or mouse, or with the arrow
- * keys on the grip. Rank 1 is drawn on first.
+ * A ranked list you reorder by picking a row up and dropping it anywhere: where it lands is
+ * set by its height against the other rows. Mouse users grab the row; on touch the grip is
+ * the handle, so a finger elsewhere still scrolls. The grip takes the arrow keys too.
+ * Rank 1 is drawn on first.
  */
 export function DonorOrderList({ donors, onReorder }: Props) {
-  const [dragging, setDragging] = useState<string | null>(null);
+  const [held, setHeld] = useState<Held | null>(null);
 
   const move = (id: string, to: number) => {
     const ids = donors.map((donor) => donor.id);
@@ -25,16 +40,36 @@ export function DonorOrderList({ donors, onReorder }: Props) {
     onReorder(ids);
   };
 
-  const onPointerMove = (event: PointerEvent, id: string) => {
-    if (dragging !== id) return;
-    const over = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>('[data-donor]')?.dataset.donor;
-    if (over && over !== id)
-      move(
-        id,
-        donors.findIndex((donor) => donor.id === over),
-      );
+  const onPointerDown = (event: PointerEvent<HTMLLIElement>, id: string) => {
+    const onGrip = (event.target as HTMLElement).closest('button') !== null;
+    if (event.pointerType !== 'mouse' && !onGrip) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setHeld({
+      id,
+      x: rect.left,
+      y: rect.top,
+      dx: event.clientX - rect.left,
+      dy: event.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+  };
+
+  const onPointerMove = (event: PointerEvent<HTMLLIElement>) => {
+    if (!held) return;
+    setHeld({ ...held, x: event.clientX - held.dx, y: event.clientY - held.dy });
+    // The row lands after every other row whose middle is above the pointer.
+    const rows = [
+      ...event.currentTarget.parentElement!.querySelectorAll<HTMLElement>('[data-donor]'),
+    ];
+    const above = rows.filter((row) => {
+      if (row.dataset.donor === held.id) return false;
+      const box = row.getBoundingClientRect();
+      return box.top + box.height / 2 < event.clientY;
+    });
+    move(held.id, above.length);
   };
 
   const onKeyDown = (event: KeyboardEvent, id: string, index: number) => {
@@ -43,33 +78,46 @@ export function DonorOrderList({ donors, onReorder }: Props) {
     move(id, index + (event.key === 'ArrowUp' ? -1 : 1));
   };
 
+  const heldIndex = held ? donors.findIndex((donor) => donor.id === held.id) : -1;
+  const heldDonor = heldIndex >= 0 ? donors[heldIndex] : undefined;
+
   return (
-    <ol className={styles.list}>
-      {donors.map((donor, index) => (
-        <li
-          key={donor.id}
-          data-donor={donor.id}
-          className={dragging === donor.id ? styles.dragging : styles.row}
-        >
-          <span className={styles.rank}>{index + 1}</span>
-          <span className={styles.name}>{donor.name}</span>
-          <button
-            type="button"
-            className={styles.grip}
-            aria-label={`Reorder ${donor.name}, position ${index + 1} of ${donors.length}. Drag, or use the up and down arrow keys.`}
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId);
-              setDragging(donor.id);
-            }}
-            onPointerMove={(event) => onPointerMove(event, donor.id)}
-            onPointerUp={() => setDragging(null)}
-            onPointerCancel={() => setDragging(null)}
-            onKeyDown={(event) => onKeyDown(event, donor.id, index)}
+    <>
+      <ol className={styles.list}>
+        {donors.map((donor, index) => (
+          <li
+            key={donor.id}
+            data-donor={donor.id}
+            className={held?.id === donor.id ? styles.slot : styles.row}
+            onPointerDown={(event) => onPointerDown(event, donor.id)}
+            onPointerMove={onPointerMove}
+            onPointerUp={() => setHeld(null)}
+            onPointerCancel={() => setHeld(null)}
           >
-            ⠿
-          </button>
-        </li>
-      ))}
-    </ol>
+            <span className={styles.rank}>{index + 1}</span>
+            <span className={styles.name}>{donor.name}</span>
+            <button
+              type="button"
+              className={styles.grip}
+              aria-label={`Reorder ${donor.name}, position ${index + 1} of ${donors.length}. Drag, or use the up and down arrow keys.`}
+              onKeyDown={(event) => onKeyDown(event, donor.id, index)}
+            >
+              ⠿
+            </button>
+          </li>
+        ))}
+      </ol>
+      {held && heldDonor && (
+        <div
+          className={styles.ghost}
+          aria-hidden="true"
+          style={{ left: held.x, top: held.y, width: held.width, height: held.height }}
+        >
+          <span className={styles.rank}>{heldIndex + 1}</span>
+          <span className={styles.name}>{heldDonor.name}</span>
+          <span className={styles.grip}>⠿</span>
+        </div>
+      )}
+    </>
   );
 }
