@@ -20,6 +20,28 @@ Production runs on one Docker host with Compose behind Traefik: the app containe
 
 Watchtower still runs on the host as a fallback. The app service is labelled `com.centurylinklabs.watchtower.enable=true`, so it also picks up a newer `latest` on its own schedule; the API carries `…=false`. Watchtower's schedule is its own container's setting, not part of this repo.
 
+## Beta
+
+> **Being set up, issue #257.** Until the steps below are done, production still deploys on every merge. This section describes the target and what is already in the repo.
+
+`swu-beta.mattyflix.com` is a second stack on the same host and Traefik, from `docker-compose.beta.yml`. It tracks `main`, so every merge lands there first; production is pinned to a release tag and moves only when promoted.
+
+- **Separate from production:** its own project name (`swu-organizer-beta`), containers, Traefik routers, data folder (`/var/config/swu-organizer-beta`) and Portainer environment variables. It never touches production's database. Browser storage is per site, so beta's IndexedDB is separate too, and the app shows a **BETA** marker next to the title on that host.
+- **Settings:** the same variable names as production, set in the beta stack's own Environment variables: a different `SESSION_SECRET`, `OAUTH_REDIRECT=https://swu-beta.mattyflix.com/api/auth/callback`, `POST_LOGIN_REDIRECT=https://swu-beta.mattyflix.com/`. The Google OAuth client must list the beta redirect URI.
+- **Data:** seed beta's `swu.db` from a snapshot of production's (see "Snapshot the database") so migrations and new features run on real data. Copy the three files into `/var/config/swu-organizer-beta/` with the beta API stopped. Reseed whenever you want a fresh copy.
+
+### Rollout order
+
+1. **Pin production first.** Set `SWU_APP_TAG` to a release tag, and point stack 7's git reference at the same tag, on the commit that is live now. Nothing visibly changes. Doing this before anything else matters: Watchtower follows `latest` for the app, so an unpinned production keeps moving.
+2. Create the beta stack in Portainer (git stack, `main`, compose path `docker-compose.beta.yml`, its environment variables), and enable its webhook. Add the repo secret `PORTAINER_BETA_WEBHOOK_URL`.
+3. Seed beta's database.
+4. Switch `docker-publish.yml` from production's webhook to the beta one, and update this page and `CLAUDE.md` (a merge reaches beta, not production).
+5. Merge something small and confirm beta updates and production does not.
+
+### Promoting to production
+
+Tag a commit that has been on beta (`vX.Y.Z`; the publish workflow pushes the image for the tag), then in stack 7 set the git reference and `SWU_APP_TAG` to that tag and **Update the stack**. Snapshot first if the release changes stored data. Rolling back is the same step with an older tag.
+
 ## Everyday deploys
 
 - **Merge** and wait: it is live once the "Publish Docker image" run finishes.
