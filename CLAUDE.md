@@ -10,7 +10,7 @@ Since 2026-10-06 swu.mattyflix.com has held Matt's real collection. Losing or co
 - **Prefer additive changes.** Add a field, table or Dexie `version()` rather than rename, repurpose or drop one. Readers must tolerate records that lack a new field.
 - **Stay compatible with older clients.** A phone's PWA can run an old build for days. Sync and the API must keep accepting what old clients send, and old clients must survive what the new server returns.
 - **Server schema changes go in `MIGRATIONS`** (`server/src/db.ts`), as a new numbered step. `schema.sql` is the baseline for a new database only: editing it never reaches prod. Each step runs once in a transaction, after an automatic copy of the database.
-- **Flag destructive or risky changes.** That means anything that deletes, overwrites or rewrites stored data, a schema or format change, or changes to sync, import, export or bulk edits. Say so plainly in chat and under a **Data risk** heading in the PR description. Tell Matt to **snapshot the database before merging** (`docs/deploy.md`, "Snapshot the database"). Do this every time, even when it seems obvious.
+- **Flag destructive or risky changes.** That means anything that deletes, overwrites or rewrites stored data, a schema or format change, or changes to sync, import, export or bulk edits. Say so plainly in chat and under a **Data risk** heading in the PR description. A merge only reaches beta (a copy of his data), so say it can be tried there first, and tell Matt to **snapshot the database before promoting it to prod** (`docs/deploy.md`, "Snapshot the database"). Do this every time, even when it seems obvious.
 - **Never touch prod data directly.** Don't query, edit or restart the prod database or containers without asking. Don't point a dev server's `VITE_API_PROXY_TARGET` at prod; dev runs against a local API.
 
 ## Backlog lives in GitHub Issues
@@ -59,8 +59,9 @@ Matt now works on a CachyOS (Arch) machine; the clone is `~/Projects/SWU-Organiz
 
 ## Deploying
 
-- **Production** (swu.mattyflix.com) is the Portainer stack `swu-organizer` (stack 7) on the `docker` VM (`ssh docker`), tracking `docker-compose.yml` on `main`. The app runs the image CI publishes (`mattygroch/swu-organizer:latest`).
-- **Every merge reaches prod within minutes.** When "Publish Docker image" finishes for a `main` commit, its last step calls the stack's Portainer webhook, which pulls `main` and redeploys. So the snapshot for a risky change comes before the merge, not after. Watchtower is only a fallback for the app image.
-- **To redeploy without a merge:** re-run "Publish Docker image" on `main` (it has a manual trigger), or use **Pull and redeploy** on the stack in Portainer.
-- **Snapshots and Portainer access** are in `docs/deploy.md`. The Portainer API token is in `~/.portainer_api_key` (never print it). Stopping or restarting prod containers still needs Matt's go-ahead.
+- **Beta** (swu-beta.mattyflix.com) is a second Portainer stack on the same VM, from `docker-compose.beta.yml`, with its own database (`/var/config/swu-organizer-beta`, seeded from a prod snapshot) and a BETA marker in the app. **Every merge to `main` reaches beta within minutes**: when "Publish Docker image" finishes, its last step calls the beta stack's webhook. Risky changes get tried there, on a copy of Matt's real data, first.
+- **Production** (swu.mattyflix.com) is the Portainer stack `swu-organizer` (stack 7), **pinned to a release tag** (`vX.Y.Z`): the stack's git reference and `SWU_APP_TAG` name the same tag. A merge does **not** reach prod. New sets from the daily data PR and everything else arrive only when Matt promotes a tag.
+- **Promoting** is Matt's step: tag a commit that has been on beta, then set stack 7's reference and `SWU_APP_TAG` to the tag (`docs/deploy.md`, "Promoting to production"). Snapshot first when the release touches stored data. Never promote, tag, or change stack 7 without Matt's go-ahead.
+- **To redeploy beta without a merge:** re-run "Publish Docker image" on `main` (it has a manual trigger), or use **Pull and redeploy** on the beta stack in Portainer.
+- **Snapshots and Portainer access** are in `docs/deploy.md`. The Portainer API token is in `~/.portainer_api_key` (never print it). Stopping or restarting prod containers still needs Matt's go-ahead; so does reseeding beta's database from prod.
 - **Read `docs/deploy.md`** for snapshots, rollback and everything else.
