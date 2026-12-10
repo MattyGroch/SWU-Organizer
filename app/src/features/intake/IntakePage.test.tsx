@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { db } from '~/data/db';
+import { writeDeckLibrary } from '~/data/deckLibrary';
 import { queueScan } from '~/data/intake';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
 
@@ -213,5 +214,88 @@ describe('Intake: a scanned deck', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Make it a deck' }));
     expect(await screen.findByText('Scanned deck', { selector: 'h2' })).toBeInTheDocument();
     expect((await db.intakeBatches.toArray()).map((b) => b.kind)).toEqual(['deckScan']);
+  });
+});
+
+describe('Intake: cards that need a home', () => {
+  beforeEach(async () => {
+    await db.open();
+    await db.owned.clear();
+    await db.intakeBatches.clear();
+    await db.intakeLines.clear();
+  });
+
+  const renderRouted = () => {
+    const root = createRootRoute();
+    const intake = createRoute({
+      getParentRoute: () => root,
+      path: '/intake',
+      component: () => <IntakePage sets={sets} />,
+    });
+    render(
+      <RouterProvider
+        router={createRouter({
+          routeTree: root.addChildren([intake]),
+          history: createMemoryHistory({ initialEntries: ['/intake'] }),
+        })}
+      />,
+    );
+  };
+
+  const builtDeck = {
+    id: 'd1',
+    name: 'Droid Deck',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    physical: false,
+    copies: 1,
+    sourceText: '',
+    leader: { setKey: 'SOR', baseNumber: 1, count: 1 },
+    base: { setKey: 'SOR', baseNumber: 19, count: 1 },
+    mainDeck: [{ setKey: 'SOR', baseNumber: 59, count: 1 }],
+    sideboard: [],
+    constructed: true,
+    pulledCards: [{ setKey: 'SOR', baseNumber: 59, count: 1, variants: { foil: 1 } }],
+  };
+
+  it('lists a deck copy nobody owns, and clears once it is owned', async () => {
+    await writeDeckLibrary({
+      customDecks: [builtDeck],
+      preconOwnership: {},
+    } as unknown as Parameters<typeof writeDeckLibrary>[0]);
+    renderRouted();
+
+    const section = await screen.findByRole('region', { name: 'Needs a home' });
+    expect(section.textContent).toMatch(/1×.*2-1B Surgical Droid.*Foil.*Droid Deck/);
+
+    await db.owned.put({
+      id: 'SOR:059F',
+      setKey: 'SOR',
+      base: 59,
+      num: '059F',
+      variant: 'foil',
+      count: 1,
+      updatedAt: 0,
+    });
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull());
+  });
+
+  it('shows nothing when every deck copy is owned', async () => {
+    await db.owned.put({
+      id: 'SOR:059F',
+      setKey: 'SOR',
+      base: 59,
+      num: '059F',
+      variant: 'foil',
+      count: 1,
+      updatedAt: 0,
+    });
+    await writeDeckLibrary({
+      customDecks: [builtDeck],
+      preconOwnership: {},
+    } as unknown as Parameters<typeof writeDeckLibrary>[0]);
+    renderRouted();
+    await screen.findByText(/Nothing queued/);
+    expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull();
   });
 });

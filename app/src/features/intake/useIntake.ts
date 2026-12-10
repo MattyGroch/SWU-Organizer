@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 
 import { db, type IntakeBatch, type IntakeLine } from '~/data/db';
+import { readDeckLibrary } from '~/data/deckLibrary';
+import { findOrphans, type Orphan } from '~/domain/ledger';
 
 export type BatchWithLines = IntakeBatch & { lines: IntakeLine[]; copies: number };
 
@@ -41,3 +43,32 @@ export function useIntakeCount(): number {
     }, []) ?? 0
   );
 }
+
+/**
+ * Copies a built deck holds that the collection doesn't own: they have no home to go back
+ * to. Live, so assigning or fixing one clears it.
+ */
+export function useOrphans(): Orphan[] {
+  return (
+    useLiveQuery(async () => {
+      const library = await readDeckLibrary();
+      // Only the cards built decks hold can be orphaned, so read just those owned rows
+      // rather than the whole collection on every change.
+      const held = new Map<string, [string, number]>();
+      for (const deck of library.customDecks) {
+        if (deck.precon || !deck.constructed) continue;
+        for (const ref of deck.pulledCards) {
+          held.set(`${ref.setKey}:${ref.baseNumber}`, [ref.setKey, ref.baseNumber]);
+        }
+      }
+      if (held.size === 0) return NO_ORPHANS;
+      const rows = await db.owned
+        .where('[setKey+base]')
+        .anyOf([...held.values()])
+        .toArray();
+      return findOrphans(rows, library);
+    }, []) ?? NO_ORPHANS
+  );
+}
+
+const NO_ORPHANS: Orphan[] = [];

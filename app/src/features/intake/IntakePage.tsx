@@ -28,12 +28,13 @@ import {
   type Printing,
 } from '~/domain/catalog';
 import { deckContentsFromRows, type DeckContentsFailureReason } from '~/domain/deckContents';
+import type { Orphan } from '~/domain/ledger';
 import type { SetKey } from '~/domain/types';
 import { StackList } from '~/features/putAway/StackList';
 import { useToast } from '~/ui/toastContext';
 
 import styles from './IntakePage.module.css';
-import { useIntake, type BatchWithLines } from './useIntake';
+import { useIntake, useOrphans, type BatchWithLines } from './useIntake';
 
 type Props = {
   sets: Map<SetKey, LoadedSet>;
@@ -47,6 +48,7 @@ type Props = {
  */
 export function IntakePage({ sets }: Props) {
   const { batches, loading } = useIntake();
+  const orphans = useOrphans();
 
   return (
     <div className={styles.page}>
@@ -62,6 +64,8 @@ export function IntakePage({ sets }: Props) {
           count, then add the batch.
         </p>
       </header>
+
+      {orphans.length > 0 && <NeedsAHome orphans={orphans} sets={sets} />}
 
       <StackList />
 
@@ -81,6 +85,31 @@ export function IntakePage({ sets }: Props) {
         <Batch key={batch.id} batch={batch} sets={sets} />
       ))}
     </div>
+  );
+}
+
+/** Copies a built deck holds that you don't own, so they have no home to go back to. */
+function NeedsAHome({ orphans, sets }: { orphans: Orphan[]; sets: Map<SetKey, LoadedSet> }) {
+  return (
+    <section className={styles.orphans} aria-labelledby="needs-a-home">
+      <h2 id="needs-a-home" className={styles.orphansTitle}>
+        Needs a home
+      </h2>
+      <p className={styles.lead}>
+        These cards are in a deck’s box, but your collection has no record of owning them. When you
+        take the deck apart there is nowhere to put them back.
+      </p>
+      <ul className={styles.orphanList}>
+        {orphans.map((orphan) => (
+          <li key={`${orphan.deckId}:${orphan.setKey}:${orphan.baseNumber}:${orphan.variant}`}>
+            <strong>{orphan.count}×</strong>{' '}
+            {sets.get(orphan.setKey)?.cardsByBase.get(orphan.baseNumber)?.name ??
+              `#${orphan.baseNumber}`}{' '}
+            ({orphan.setKey}), {variantLabel(orphan.variant)}, in <em>{orphan.deckName}</em>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

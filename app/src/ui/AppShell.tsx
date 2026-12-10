@@ -3,7 +3,8 @@ import { type ReactNode } from 'react';
 
 import { AccountMenu } from '~/features/account/AccountMenu';
 import { FirstSyncDialog } from '~/features/account/FirstSyncDialog';
-import { useIntakeCount } from '~/features/intake/useIntake';
+import { orphanCount } from '~/domain/ledger';
+import { useIntakeCount, useOrphans } from '~/features/intake/useIntake';
 
 import styles from './AppShell.module.css';
 import { StorageBanner } from './StorageBanner';
@@ -11,6 +12,8 @@ import { usePublishedHeight } from './usePublishedHeight';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const queued = useIntakeCount();
+  const orphans = orphanCount(useOrphans());
+  const waiting = queued + orphans;
   // The binder's selected-card panel and the inventory sub-nav pin just below the header.
   const header = usePublishedHeight<HTMLElement>('--app-header-height');
   return (
@@ -26,9 +29,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
           <Link to="/intake" className={styles.navLink} activeProps={{ 'aria-current': 'page' }}>
             Intake
-            {queued > 0 && (
-              <span className={styles.count} aria-label={`, ${queued} cards waiting`}>
-                {queued}
+            {waiting > 0 && (
+              <span
+                className={styles.count}
+                aria-label={
+                  orphans > 0
+                    ? `, ${queued} cards waiting, ${orphans} cards need a home`
+                    : `, ${queued} cards waiting`
+                }
+              >
+                {waiting}
               </span>
             )}
           </Link>
