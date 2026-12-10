@@ -203,7 +203,14 @@ export function DeckRowsTable({ rows, label, box }: Props) {
                           className={styles.step}
                           disabled={(box.counts[index] ?? 0) <= 0}
                           onClick={() => box.onAdjust(row, -1)}
-                          aria-label={`Take one ${row.name} out of the box, back to the binder`}
+                          title={
+                            row.borrowed
+                              ? 'Borrowed copies go back to their precon first, not the binder'
+                              : undefined
+                          }
+                          aria-label={`Take one ${row.name} out of the box, back to ${
+                            row.borrowed ? 'its precon' : 'the binder'
+                          }`}
                         >
                           −
                         </button>
