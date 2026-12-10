@@ -647,6 +647,33 @@ describe('planConstruct, deck-first', () => {
     });
   });
 
+  it('takes from the donor you list first, not the oldest deck', () => {
+    const c = deck('c', { constructed: true, pulledCards: [ref(33, 3)] });
+    const lib = library(a, b, c);
+    const from = (order?: string[]) =>
+      planConstruct(a, lib, homes, false, { declined: new Set() }, { order }).find(
+        (l) => l.baseNumber === 33,
+      )!.fromDecks;
+    expect(from()).toMatchObject([{ deckId: 'b' }]);
+    expect(from(['c', 'b'])).toMatchObject([{ deckId: 'c', available: 3 }]);
+    // Ids that match no deck are ignored; unlisted decks keep library order.
+    expect(from(['gone'])).toMatchObject([{ deckId: 'b' }]);
+  });
+
+  it('never touches a deck marked do-not-touch, with or without deck-first', () => {
+    const c = deck('c', { constructed: true, pulledCards: [ref(33, 3)] });
+    const lib = library(a, b, c);
+    const exclude = new Set(['b']);
+    const line = (preferDecks?: { declined: Set<string> }, homesArg = homes) =>
+      planConstruct(a, lib, homesArg, false, preferDecks, { exclude }).find(
+        (l) => l.baseNumber === 33,
+      )!;
+    expect(line({ declined: new Set() }).fromDecks).toMatchObject([{ deckId: 'c' }]);
+    // Binder empty of #33, so the fallback has to look at decks: still skips b.
+    const noBinder = owning({ 1: 1, 19: 1, 33: 0 });
+    expect(line(undefined, noBinder).fromDecks.map((d) => d.deckId)).toEqual(['c']);
+  });
+
   it('is unchanged without the option: binder first', () => {
     const line = planConstruct(a, library(a, b), homes, false).find((l) => l.baseNumber === 33)!;
     expect(line).toMatchObject({ fromBinder: 3, fromDecks: [] });

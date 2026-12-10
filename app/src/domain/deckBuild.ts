@@ -323,6 +323,22 @@ export type ConstructLine = {
 };
 
 /**
+ * `decks` with the ids in `order` first, in that order; the rest follow in library order.
+ * Ids that match no deck are ignored.
+ */
+export function byDonorOrder<T extends { id: string }>(
+  decks: readonly T[],
+  order: readonly string[] = [],
+): T[] {
+  const rank = (deck: T) => {
+    const at = order.indexOf(deck.id);
+    return at < 0 ? order.length : at;
+  };
+  // Array#sort is stable, so unlisted decks keep their library order.
+  return [...decks].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
  * What it takes to fill a deck's box — a fresh build, or completing a partial one.
  *
  * The binder is always used first, then the bulk box. Whatever they cannot cover is
@@ -339,6 +355,12 @@ export function planConstruct(
    * unless its `${deckId}|${cardKey}` is in `declined`; the binder covers the rest.
    */
   preferDecks?: { declined: ReadonlySet<string> },
+  /**
+   * Which of your other built decks to draw on, and how: `order` ranks them (unlisted ones
+   * follow in library order) and `exclude` lists decks that must not be touched at all.
+   * Precons are unaffected: they are always opt-in.
+   */
+  donors?: { order?: readonly string[]; exclude?: ReadonlySet<string> },
 ): ConstructLine[] {
   const inBox = inBoxCounts(deck, library);
   const here = inPlace(homes, library);
@@ -356,9 +378,10 @@ export function planConstruct(
       // Deck-first: your own built decks are offered before the binder is touched, and
       // each taken offer shrinks what the binder has to give.
       let offerRest = need;
-      for (const other of library.customDecks) {
+      for (const other of byDonorOrder(library.customDecks, donors?.order)) {
         if (offerRest <= 0) break;
         if (other.precon || other.id === deck.id || !other.constructed) continue;
+        if (donors?.exclude?.has(other.id)) continue;
         const held = lendableCounts(other, library).get(key) ?? 0;
         if (held <= 0) continue;
         const count = Math.min(offerRest, held);
@@ -375,11 +398,16 @@ export function planConstruct(
     let rest = need - covered - fromBinder - fromBulk;
 
     // Your own built decks first; a precon only once nothing else can cover it.
-    const donors = [
-      ...(preferDecks ? [] : library.customDecks.filter((other) => !other.precon)),
+    const fallback = [
+      ...(preferDecks
+        ? []
+        : byDonorOrder(
+            library.customDecks.filter((other) => !other.precon && !donors?.exclude?.has(other.id)),
+            donors?.order,
+          )),
       ...library.customDecks.filter((other) => other.precon),
     ];
-    for (const other of donors) {
+    for (const other of fallback) {
       if (rest <= 0) break;
       if (other.id === deck.id || !other.constructed) continue;
       const held = lendableCounts(other, library).get(key) ?? 0;

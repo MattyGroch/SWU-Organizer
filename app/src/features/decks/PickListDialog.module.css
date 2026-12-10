@@ -208,3 +208,13 @@
     font-size: var(--font-size-xs);
   }
 }
+
+.donorOrder {
+  margin: 0.25rem 0 0.75rem 1.75rem;
+}
+
+.donorHint {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
