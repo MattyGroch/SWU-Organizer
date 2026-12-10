@@ -11,6 +11,7 @@ import { isBetaHost } from './isBetaHost';
 import { usePublishedHeight } from './usePublishedHeight';
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const beta = isBetaHost();
   const queued = useIntakeCount();
   const orphans = useOrphanCount();
   const waiting = queued + orphans;
@@ -18,10 +19,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const header = usePublishedHeight<HTMLElement>('--app-header-height');
   return (
     <div className={styles.shell}>
-      <header ref={header} className={styles.header}>
+      <header
+        ref={header}
+        className={beta ? `${styles.header} ${styles.headerBeta}` : styles.header}
+      >
         <h1 className={styles.title}>
           SWU Organizer
-          {isBetaHost() && (
+          {beta && (
             <span
               className={styles.beta}
               title="Beta: your changes sync to the beta database, not production."
