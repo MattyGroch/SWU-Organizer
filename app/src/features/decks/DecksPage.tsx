@@ -137,9 +137,19 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
         onManagePrecons={() => setManagingPrecons(true)}
         onSwap={(deck, u) => void onSwap(deck, u)}
         onSwapAll={(deck, list) => void onSwapAll(deck, list)}
-        onAdjustBox={(deck, row, delta, max) =>
-          void deckLibrary.adjustBox(deck.id, row.setKey, row.baseNumber, delta, max, homes)
-        }
+        onAdjustBox={(deck, row, delta, max) => {
+          const loan = deck.borrowed?.find(
+            (l) => l.setKey === row.setKey && l.baseNumber === row.baseNumber,
+          );
+          void deckLibrary.adjustBox(deck.id, row.setKey, row.baseNumber, delta, max, homes);
+          if (delta < 0 && loan) {
+            const precon = library.customDecks.find((d) => d.precon === loan.preconKey)?.name;
+            showToast({
+              tone: 'success',
+              message: `One ${row.name} went back to ${precon ?? 'its precon'}, not the binder.`,
+            });
+          }
+        }}
       />
 
       {managingPrecons && (
