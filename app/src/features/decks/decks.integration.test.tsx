@@ -368,6 +368,39 @@ describe('decks tab, end to end', () => {
     expect(within(deckItem()).queryByText(/not owned/)).not.toBeInTheDocument();
   });
 
+  it('shows which printings a built deck holds, and only for a built deck', async () => {
+    const user = userEvent.setup();
+    await renderDecks();
+    await pasteAndSave(user);
+    expect(within(deckItem()).queryByRole('button', { name: /Show printings/ })).toBeNull();
+
+    const [first] = (await readDeckLibrary()).customDecks;
+    await db.deckLibrary.put({
+      id: 'library',
+      updatedAt: 0,
+      json: JSON.stringify({
+        preconOwnership: {},
+        customDecks: [
+          {
+            ...first,
+            constructed: true,
+            pulledCards: [
+              { setKey: 'SOR', baseNumber: 33, count: 3, variants: { hyperspace: 2, normal: 1 } },
+            ],
+          },
+        ],
+      }),
+    });
+
+    await waitFor(() =>
+      expect(within(deckItem()).getByRole('button', { name: /Show printings/ })).toBeTruthy(),
+    );
+    await user.click(within(deckItem()).getByRole('button', { name: /Show printings/ }));
+    const dialog = screen.getByRole('dialog', { name: /Printings in/ });
+    expect(within(dialog).getAllByText(/2× Hyperspace/).length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText(/1× Normal/).length).toBeGreaterThan(0);
+  });
+
   it('takes a card from another built deck, leaving that one flagged', async () => {
     const user = userEvent.setup();
     await own(1, 1);
