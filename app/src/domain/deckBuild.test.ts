@@ -647,6 +647,19 @@ describe('planConstruct, deck-first', () => {
     });
   });
 
+  it('takes from the donor you list first, not the oldest deck', () => {
+    const c = deck('c', { constructed: true, pulledCards: [ref(33, 3)] });
+    const lib = library(a, b, c);
+    const from = (order?: string[]) =>
+      planConstruct(a, lib, homes, false, { declined: new Set(), order }).find(
+        (l) => l.baseNumber === 33,
+      )!.fromDecks;
+    expect(from()).toMatchObject([{ deckId: 'b' }]);
+    expect(from(['c', 'b'])).toMatchObject([{ deckId: 'c', available: 3 }]);
+    // Ids that match no deck are ignored; unlisted decks keep library order.
+    expect(from(['gone'])).toMatchObject([{ deckId: 'b' }]);
+  });
+
   it('is unchanged without the option: binder first', () => {
     const line = planConstruct(a, library(a, b), homes, false).find((l) => l.baseNumber === 33)!;
     expect(line).toMatchObject({ fromBinder: 3, fromDecks: [] });

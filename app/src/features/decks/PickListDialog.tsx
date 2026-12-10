@@ -6,6 +6,7 @@ import {
   applyDeconstruct,
   cardKey,
   heldByHome,
+  byDonorOrder,
   planConstruct,
   preconFills,
   preconReleases,
@@ -67,6 +68,25 @@ type Named = { name: string; subtitle?: string; type?: string; aspects?: string[
  *
  * Deconstruct sends each copy back where it came from: the binder, or the bulk box.
  */
+const DONOR_ORDER_KEY = 'swu.donorOrder';
+
+function loadDonorOrder(): string[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(DONOR_ORDER_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDonorOrder(ids: string[]) {
+  try {
+    localStorage.setItem(DONOR_ORDER_KEY, JSON.stringify(ids));
+  } catch {
+    // Private mode or a full store: the order just won't be remembered.
+  }
+}
+
 export function PickListDialog({
   deck,
   mode,
@@ -89,6 +109,8 @@ export function PickListDialog({
   const [preferDecks, setPreferDecks] = useState(false);
   /** In deck-first mode every deck offer counts as taken, except these. */
   const [declined, setDeclined] = useState<Set<string>>(() => new Set());
+  /** Deck ids in the order other built decks are drawn on, first to last. */
+  const [donorOrder, setDonorOrder] = useState<string[]>(loadDonorOrder);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -110,11 +132,30 @@ export function PickListDialog({
             library,
             homes,
             includeSideboard,
-            preferDecks ? { declined } : undefined,
+            preferDecks ? { declined, order: donorOrder } : undefined,
           )
         : [],
-    [mode, deck, library, homes, includeSideboard, preferDecks, declined],
+    [mode, deck, library, homes, includeSideboard, preferDecks, declined, donorOrder],
   );
+
+  /** Other built decks that can lend, in the order they are drawn on. */
+  const donors = useMemo(
+    () =>
+      byDonorOrder(
+        library.customDecks.filter(
+          (other) => !other.precon && other.id !== deck.id && other.constructed,
+        ),
+        donorOrder,
+      ),
+    [library, deck.id, donorOrder],
+  );
+
+  const moveDonor = (index: number, by: -1 | 1) => {
+    const ids = donors.map((donor) => donor.id);
+    [ids[index], ids[index + by]] = [ids[index + by]!, ids[index]!];
+    setDonorOrder(ids);
+    saveDonorOrder(ids);
+  };
 
   const binderGroups = useMemo(() => groupInBinderOrder(plan, setOrder), [plan, setOrder]);
   const deckOffers = plan.flatMap((line) =>
@@ -476,6 +517,35 @@ export function PickListDialog({
             />
             <span>Take from other built decks before the binder</span>
           </label>
+
+          {preferDecks && donors.length > 1 && (
+            <div className={styles.donorOrder}>
+              <p className={styles.donorHint}>Pull from decks in this order:</p>
+              <ol className={styles.donorList}>
+                {donors.map((donor, index) => (
+                  <li key={donor.id}>
+                    <span className={styles.donorName}>{donor.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Move ${donor.name} up`}
+                      disabled={index === 0}
+                      onClick={() => moveDonor(index, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${donor.name} down`}
+                      disabled={index === donors.length - 1}
+                      onClick={() => moveDonor(index, 1)}
+                    >
+                      ↓
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
 
           <p className={styles.totals}>
             <strong>{pullCount}</strong> from the binder

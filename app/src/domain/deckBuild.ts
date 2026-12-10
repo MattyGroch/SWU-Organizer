@@ -323,6 +323,22 @@ export type ConstructLine = {
 };
 
 /**
+ * `decks` with the ids in `order` first, in that order; the rest follow in library order.
+ * Ids that match no deck are ignored.
+ */
+export function byDonorOrder<T extends { id: string }>(
+  decks: readonly T[],
+  order: readonly string[] = [],
+): T[] {
+  const rank = (deck: T) => {
+    const at = order.indexOf(deck.id);
+    return at < 0 ? order.length : at;
+  };
+  // Array#sort is stable, so unlisted decks keep their library order.
+  return [...decks].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
  * What it takes to fill a deck's box — a fresh build, or completing a partial one.
  *
  * The binder is always used first, then the bulk box. Whatever they cannot cover is
@@ -338,7 +354,7 @@ export function planConstruct(
    * Take from your other built decks before the binder. Every such offer counts as taken
    * unless its `${deckId}|${cardKey}` is in `declined`; the binder covers the rest.
    */
-  preferDecks?: { declined: ReadonlySet<string> },
+  preferDecks?: { declined: ReadonlySet<string>; order?: readonly string[] },
 ): ConstructLine[] {
   const inBox = inBoxCounts(deck, library);
   const here = inPlace(homes, library);
@@ -356,7 +372,7 @@ export function planConstruct(
       // Deck-first: your own built decks are offered before the binder is touched, and
       // each taken offer shrinks what the binder has to give.
       let offerRest = need;
-      for (const other of library.customDecks) {
+      for (const other of byDonorOrder(library.customDecks, preferDecks.order)) {
         if (offerRest <= 0) break;
         if (other.precon || other.id === deck.id || !other.constructed) continue;
         const held = lendableCounts(other, library).get(key) ?? 0;
