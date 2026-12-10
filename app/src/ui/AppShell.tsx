@@ -7,6 +7,7 @@ import { useIntakeCount, useOrphanCount } from '~/features/intake/useIntake';
 
 import styles from './AppShell.module.css';
 import { StorageBanner } from './StorageBanner';
+import { isBetaHost } from './isBetaHost';
 import { usePublishedHeight } from './usePublishedHeight';
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -18,7 +19,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className={styles.shell}>
       <header ref={header} className={styles.header}>
-        <h1 className={styles.title}>SWU Organizer</h1>
+        <h1 className={styles.title}>
+          SWU Organizer
+          {isBetaHost() && (
+            <span
+              className={styles.beta}
+              title="Beta: your changes sync to the beta database, not production."
+            >
+              BETA
+            </span>
+          )}
+        </h1>
         <nav className={styles.nav} aria-label="Main">
           <Link to="/inventory" className={styles.navLink} activeProps={{ 'aria-current': 'page' }}>
             Inventory

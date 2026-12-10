@@ -1,0 +1,59 @@
+# SWU Organizer BETA on the same host and Traefik as production: swu-beta.mattyflix.com.
+#
+# A second Portainer git stack that tracks main, so every merge lands here first. Its
+# webhook is the one CI calls after publishing the image. Production is pinned to a release
+# tag and moves only when promoted. See docs/deploy.md ("Beta") and issue #257.
+#
+# Everything is separate from production: its own project name, containers, Traefik routers,
+# data folder and secrets. Never point it at /var/config/swu-organizer.
+
+name: swu-organizer-beta
+
+services:
+  swu-organizer-beta:
+    # Follows the newest published image. SWU_APP_TAG pins it, as on production.
+    image: mattygroch/swu-organizer:${SWU_APP_TAG:-latest}
+    pull_policy: always
+    container_name: swu-organizer-beta
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "traefik.enable=true"
+      - "traefik.http.routers.swu-organizer-beta.entrypoints=websecure"
+      - "traefik.http.routers.swu-organizer-beta.rule=Host(`swu-beta.mattyflix.com`)"
+      - "traefik.http.routers.swu-organizer-beta.priority=2"
+      - "traefik.http.services.swu-organizer-beta.loadbalancer.server.port=8080"
+    networks:
+      - proxy
+
+  swu-api-beta:
+    build: ./server
+    container_name: swu-api-beta
+    restart: unless-stopped
+    environment:
+      - DB_PATH=/config/swu.db
+      - PORT=3001
+      - SESSION_SECRET=${SESSION_SECRET}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - OAUTH_REDIRECT=${OAUTH_REDIRECT}
+      - POST_LOGIN_REDIRECT=${POST_LOGIN_REDIRECT}
+      - ALLOWED_EMAILS=${ALLOWED_EMAILS}
+      - COOKIE_SECURE=true
+      - TRUST_PROXY=true
+    volumes:
+      # Its own database, seeded from a snapshot of production's. Not production's folder.
+      - /var/config/swu-organizer-beta:/config
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+      - "traefik.enable=true"
+      - "traefik.http.routers.swu-api-beta.entrypoints=websecure"
+      - "traefik.http.routers.swu-api-beta.rule=Host(`swu-beta.mattyflix.com`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.swu-api-beta.priority=100"
+      - "traefik.http.services.swu-api-beta.loadbalancer.server.port=3001"
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
