@@ -28,7 +28,8 @@ import {
   type Printing,
 } from '~/domain/catalog';
 import { deckContentsFromRows, type DeckContentsFailureReason } from '~/domain/deckContents';
-import type { Orphan } from '~/domain/ledger';
+import { adviseOrphan, assignOrphanHome, undoAssign, type HomeChoice } from '~/data/assignHome';
+import type { HomeAdvice, Orphan } from '~/domain/ledger';
 import type { SetKey } from '~/domain/types';
 import { StackList } from '~/features/putAway/StackList';
 import { useToast } from '~/ui/toastContext';
@@ -90,6 +91,66 @@ export function IntakePage({ sets }: Props) {
 
 /** Copies a built deck holds that you don't own, so they have no home to go back to. */
 function NeedsAHome({ orphans, sets }: { orphans: Orphan[]; sets: Map<SetKey, LoadedSet> }) {
+  const showToast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const lookup = (orphan: Orphan) => {
+    const card = sets.get(orphan.setKey)?.cardsByBase.get(orphan.baseNumber);
+    const printing = sets
+      .get(orphan.setKey)
+      ?.printingsByBase.get(orphan.baseNumber)
+      ?.find((p) => p.variant === orphan.variant);
+    return { card, printing, quota: card ? quotaForCard(card) : undefined };
+  };
+
+  // The recommendation for each row, from the data as it is now.
+  const advice = useLiveQuery(
+    async () =>
+      Promise.all(
+        orphans.map(async (orphan) => {
+          const { quota } = lookup(orphan);
+          return quota === undefined ? null : adviseOrphan(orphan, quota);
+        }),
+      ),
+    [orphans, sets],
+  );
+
+  async function assign(orphan: Orphan, choice: HomeChoice) {
+    const { card, printing, quota } = lookup(orphan);
+    if (!card || !printing || quota === undefined) return;
+    const id = orphanKey(orphan);
+    setBusy(id);
+    try {
+      const result = await assignOrphanHome(orphan, printing, quota, choice);
+      if (result.assigned === 0) {
+        showToast({ tone: 'warning', message: `Could not find a place to record ${card.name}.` });
+        return;
+      }
+      const where = [
+        result.toBinder > 0 && `${result.toBinder} to the binder`,
+        result.toBulk > 0 && `${result.toBulk} to the bulk box`,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      const bumped =
+        result.bumped > 0
+          ? ` ${result.bumped} weaker copy moved to the bulk box to make room.`
+          : '';
+      showToast({
+        tone: 'success',
+        message: `${card.name} (${variantLabel(orphan.variant)}): ${where}.${bumped}`,
+        action: {
+          label: 'Undo',
+          onAction: () => undoAssign(result.before),
+        },
+      });
+    } catch {
+      showToast({ tone: 'danger', message: `Could not give ${card.name} a home.` });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <section className={styles.orphans} aria-labelledby="needs-a-home">
       <h2 id="needs-a-home" className={styles.orphansTitle}>
@@ -97,20 +158,62 @@ function NeedsAHome({ orphans, sets }: { orphans: Orphan[]; sets: Map<SetKey, Lo
       </h2>
       <p className={styles.lead}>
         These cards are in a deck’s box, but your collection has no record of owning them. When you
-        take the deck apart there is nowhere to put them back.
+        take the deck apart there is nowhere to put them back. Adding one files it where it would
+        have gone at Intake.
       </p>
       <ul className={styles.orphanList}>
-        {orphans.map((orphan) => (
-          <li key={`${orphan.deckId}:${orphan.setKey}:${orphan.baseNumber}:${orphan.variant}`}>
-            <strong>{orphan.count}×</strong>{' '}
-            {sets.get(orphan.setKey)?.cardsByBase.get(orphan.baseNumber)?.name ??
-              `#${orphan.baseNumber}`}{' '}
-            ({orphan.setKey}), {variantLabel(orphan.variant)}, in <em>{orphan.deckName}</em>
-          </li>
-        ))}
+        {orphans.map((orphan, index) => {
+          const { card, printing } = lookup(orphan);
+          const hint = advice?.[index] ?? null;
+          const id = orphanKey(orphan);
+          return (
+            <li key={id} className={styles.orphanRow}>
+              <span className={styles.orphanText}>
+                <strong>{orphan.count}×</strong> {card?.name ?? `#${orphan.baseNumber}`} (
+                {orphan.setKey}), {variantLabel(orphan.variant)}, in <em>{orphan.deckName}</em>
+                {hint && <span className={styles.orphanAdvice}>{adviceText(hint)}</span>}
+              </span>
+              {card && printing && hint && (
+                <span className={styles.orphanActions}>
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    disabled={busy !== null}
+                    onClick={() => void assign(orphan, 'recommended')}
+                  >
+                    {hint.kind === 'bulk' ? 'Put in bulk box' : 'Put in binder'}
+                  </button>
+                  {hint.kind !== 'bulk' && (
+                    <button
+                      type="button"
+                      className={styles.action}
+                      disabled={busy !== null}
+                      onClick={() => void assign(orphan, 'bulk')}
+                    >
+                      Bulk box instead
+                    </button>
+                  )}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
+}
+
+const orphanKey = (o: Orphan) => `${o.deckId}:${o.setKey}:${o.baseNumber}:${o.variant}`;
+
+function adviceText(advice: HomeAdvice): string {
+  switch (advice.kind) {
+    case 'binder':
+      return 'Recommended: binder, the pocket has room.';
+    case 'binder-bump':
+      return `Recommended: binder, moving a ${variantLabel(advice.replaces)} to the bulk box.`;
+    case 'bulk':
+      return 'Recommended: bulk box, the pocket is full of better copies.';
+  }
 }
 
 function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, LoadedSet> }) {

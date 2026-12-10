@@ -298,4 +298,39 @@ describe('Intake: cards that need a home', () => {
     await screen.findByText(/Nothing queued/);
     expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull();
   });
+
+  it('puts an orphaned copy where the recommendation says, and shows it', async () => {
+    await writeDeckLibrary({
+      customDecks: [builtDeck],
+      preconOwnership: {},
+    } as unknown as Parameters<typeof writeDeckLibrary>[0]);
+    renderRouted();
+
+    const section = await screen.findByRole('region', { name: 'Needs a home' });
+    expect(
+      await within(section).findByText(/Recommended: binder, the pocket has room/),
+    ).toBeTruthy();
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Put in binder' }));
+    await waitFor(async () =>
+      expect(await db.owned.get('SOR:059F')).toMatchObject({ count: 1, variant: 'foil' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull());
+  });
+
+  it('offers the bulk box instead, and records it on the deck', async () => {
+    await writeDeckLibrary({
+      customDecks: [builtDeck],
+      preconOwnership: {},
+    } as unknown as Parameters<typeof writeDeckLibrary>[0]);
+    renderRouted();
+
+    const section = await screen.findByRole('region', { name: 'Needs a home' });
+    await userEvent.click(await within(section).findByRole('button', { name: 'Bulk box instead' }));
+    await waitFor(async () =>
+      expect(await db.owned.get('SOR:059F')).toMatchObject({ count: 1, bulk: 1 }),
+    );
+    const library = JSON.parse((await db.deckLibrary.get('library'))!.json);
+    expect(library.customDecks[0].pulledCards[0].fromBulk).toEqual({ foil: 1 });
+  });
 });

@@ -1,6 +1,15 @@
 import type { VariantSlug } from './catalog';
-import { cardKey } from './deckBuild';
+import { cardKey, heldByHome } from './deckBuild';
 import type { DeckLibrary } from './decks';
+import {
+  addVariants,
+  indexOwnership,
+  ownedFor,
+  pocketCounts,
+  pocketRoom,
+  type OwnedRowLike,
+  type VariantCounts,
+} from './ownership';
 import type { SetKey } from './types';
 
 /** The part of an owned row the ledger reads. */
@@ -74,3 +83,38 @@ export function findOrphans(rows: readonly LedgerRow[], library: DeckLibrary): O
 /** Total orphaned copies, for the badge. */
 export const orphanCount = (orphans: readonly Orphan[]) =>
   orphans.reduce((sum, orphan) => sum + orphan.count, 0);
+
+/** Where an orphaned copy should go, by the same rule Intake and put-away use. */
+export type HomeAdvice =
+  /** The binder pocket has room. */
+  | { kind: 'binder' }
+  /** The pocket is full, but this copy beats its weakest, which moves to the bulk box. */
+  | { kind: 'binder-bump'; replaces: VariantSlug }
+  /** The pocket is full of copies at least as good: the bulk box. */
+  | { kind: 'bulk' };
+
+/**
+ * The recommended home for one more copy of `variant`: judged against what is physically in
+ * the card's binder pocket, so copies out in decks leave room. `rows` are the card's owned
+ * printings (without the orphan: it is not owned yet).
+ */
+export function adviseHome(
+  rows: readonly OwnedRowLike[],
+  library: DeckLibrary,
+  setKey: SetKey,
+  base: number,
+  variant: VariantSlug,
+  quota: number,
+  /**
+   * Copies already given a binder home in this run. They are still out in the deck, so they
+   * are not in the pocket yet, but they will be when it comes home: count them.
+   */
+  pending: VariantCounts = {},
+): HomeAdvice {
+  const held = heldByHome(library).get(cardKey(setKey, base))?.binder ?? {};
+  const pocket = pocketCounts(ownedFor(indexOwnership(rows), base), { binder: held, bulk: {} });
+  const room = pocketRoom(addVariants(pocket.byVariant, pending), quota, variant);
+  if (room.kind === 'room') return { kind: 'binder' };
+  if (room.kind === 'upgrade') return { kind: 'binder-bump', replaces: room.replaces };
+  return { kind: 'bulk' };
+}
