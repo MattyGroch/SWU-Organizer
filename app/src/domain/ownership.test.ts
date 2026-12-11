@@ -78,6 +78,20 @@ describe('indexOwnership', () => {
     expect(index.get(1)).toEqual({ total: 1, byVariant: { normal: 1 } });
   });
 
+  it('splits promos by exact number, and only where that matters', () => {
+    const index = indexOwnership([
+      { base: 39, num: '039', variant: 'normal', count: 1 },
+      { base: 39, num: 'P25-95', variant: 'promo', count: 1 },
+      { base: 39, num: 'G25-2', variant: 'promo', count: 2 },
+      { base: 59, num: '059', variant: 'normal', count: 1 },
+    ]);
+    // Both promos are "promo" to the pocket maths, and the split is kept beside it.
+    expect(index.get(39)!.byVariant).toEqual({ normal: 1, promo: 3 });
+    expect(index.get(39)!.byNum).toEqual({ '039': 1, 'P25-95': 1, 'G25-2': 2 });
+    // An ordinary card carries no per-number detail.
+    expect(index.get(59)!.byNum).toBeUndefined();
+  });
+
   it('keeps totals above the quota rather than clamping', () => {
     const index = indexOwnership([
       { base: 59, variant: 'normal', count: 3 },

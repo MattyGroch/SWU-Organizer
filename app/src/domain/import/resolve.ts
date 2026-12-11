@@ -147,7 +147,8 @@ export class PrintingResolver {
     const printing = card?.printings.find((p) => printingNumbers(p).includes(matched));
     if (!printing) return this.skip('unknown-card', detail);
 
-    this.record(set.setKey, base, printing.num, printing.variant, count);
+    // The number the row names is the copy you hold: an alias promo stays its own printing.
+    this.record(set.setKey, base, matched, printing.variant, count);
     return true;
   }
 

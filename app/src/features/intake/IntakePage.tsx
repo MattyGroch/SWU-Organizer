@@ -3,12 +3,18 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import type { IntakeLine } from '~/data/db';
+import { db, type IntakeLine } from '~/data/db';
 import { addDeckCopies } from '~/data/addMissing';
 import { printingFor } from '~/data/inventory';
 import { rebuildLedger } from '~/data/ledger';
 import { restoreCard } from '~/data/pocket';
-import { dropUnhoused, planPutAway, putAway, type PutAway as PutAwayResult } from '~/data/unhoused';
+import {
+  dropUnhoused,
+  planPutAway,
+  putAway,
+  type PutAway as PutAwayResult,
+  retagCopy,
+} from '~/data/unhoused';
 import type { HomePlan } from '~/domain/homePlan';
 import { quotaForCard } from '~/domain/ownership';
 import {
@@ -28,6 +34,9 @@ import {
 import {
   artNumber,
   artUrl,
+  exactLabel,
+  exactShortLabel,
+  printingForNumber,
   VARIANTS,
   toSearchCatalog,
   variantLabel,
@@ -105,6 +114,8 @@ export function IntakePage({ sets }: Props) {
 
       {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
 
+      <PromoVersions sets={sets} />
+
       <StackList />
     </div>
   );
@@ -122,12 +133,9 @@ function AddByHand({ sets }: { sets: Map<SetKey, LoadedSet> }) {
   const newest = [...sets.keys()].at(-1) ?? 'SOR';
 
   async function choose(suggestion: SearchSuggestion) {
-    const printings = sets.get(suggestion.setKey)?.printingsByBase.get(suggestion.baseNumber) ?? [];
-    // A number search that named one printing starts on it; otherwise on the Normal.
-    const named =
-      suggestion.matched && !suggestion.matched.promoSet
-        ? printings.find((p) => Number(p.num) === suggestion.matched!.number)
-        : undefined;
+    const printings = sets.get(suggestion.setKey)?.exactByBase.get(suggestion.baseNumber) ?? [];
+    // A number search that named one printing (a promo, say) starts on it; else on the Normal.
+    const named = suggestion.matched ? printingForNumber(printings, suggestion.matched) : undefined;
     const printing = named ?? sourcePrinting(printings);
     if (!printing) {
       showToast({ tone: 'danger', message: `${suggestion.name} has no printing to add.` });
@@ -290,6 +298,7 @@ function planText(plan: HomePlan): string {
 function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, LoadedSet> }) {
   const showToast = useToast();
   const card = sets.get(row.setKey)?.cardsByBase.get(row.base);
+  const printingLabel = exactLabel(row, sets.get(row.setKey)?.exactByBase.get(row.base) ?? []);
   const quota = card ? quotaForCard(card) : Infinity;
   const [plan, setPlan] = useState<HomePlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -312,7 +321,7 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
       await rebuildLedger();
       showToast({
         tone: 'success',
-        message: `${card?.name ?? `#${row.base}`} (${variantLabel(row.variant)}): ${planText(result)}.`,
+        message: `${card?.name ?? `#${row.base}`} (${printingLabel}): ${planText(result)}.`,
         action: {
           label: 'Undo',
           onAction: async () => {
@@ -336,7 +345,7 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
       await rebuildLedger();
       showToast({
         tone: 'success',
-        message: `Removed ${result.removed} ${result.removed === 1 ? 'copy' : 'copies'} of ${card?.name ?? `#${row.base}`} (${variantLabel(row.variant)}) from your collection.`,
+        message: `Removed ${result.removed} ${result.removed === 1 ? 'copy' : 'copies'} of ${card?.name ?? `#${row.base}`} (${printingLabel}) from your collection.`,
         action: {
           label: 'Undo',
           onAction: async () => {
@@ -365,7 +374,7 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
       <span className={styles.orphanText}>
         <span>
           <strong>{row.count}×</strong> {card?.name ?? `#${row.base}`} ({row.setKey}),{' '}
-          {variantLabel(row.variant)}
+          {printingLabel}
         </span>
         {plan && <span className={styles.orphanAdvice}>Recommended: {planText(plan)}</span>}
       </span>
@@ -409,6 +418,101 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
         )}
       </span>
     </li>
+  );
+}
+
+/**
+ * Promos with more than one version. The collection records which promo a copy is (`P25-95`
+ * or `G25-2`), but copies recorded before that was possible sit under the card's first
+ * number, whatever you actually hold. This lists every owned promo of such a card, so each
+ * copy can be moved to the version it really is. Nothing here is guessed or counted as
+ * waiting: it is only for you to correct.
+ */
+function PromoVersions({ sets }: { sets: Map<SetKey, LoadedSet> }) {
+  const showToast = useToast();
+  const [busy, setBusy] = useState(false);
+  const owned = useLiveQuery(
+    () => db.owned.filter((r) => r.variant === 'promo' || r.variant === 'promo-foil').toArray(),
+    [],
+  );
+  const rows = (owned ?? [])
+    .map((row) => {
+      const printings = sets.get(row.setKey)?.exactByBase.get(row.base) ?? [];
+      const others = printings.filter((p) => p.variant === row.variant && p.num !== row.num);
+      return { row, printings, others };
+    })
+    .filter(({ others }) => others.length > 0)
+    .sort(
+      (a, b) =>
+        a.row.setKey.localeCompare(b.row.setKey) ||
+        a.row.base - b.row.base ||
+        a.row.num.localeCompare(b.row.num),
+    );
+  if (rows.length === 0) return null;
+
+  async function move(row: (typeof rows)[number]['row'], to: Printing, name: string) {
+    setBusy(true);
+    try {
+      const result = await retagCopy(row, to);
+      if (!result.moved) return;
+      await rebuildLedger();
+      showToast({
+        tone: 'success',
+        message: `One ${name} is now recorded as ${to.num}.`,
+        action: {
+          label: 'Undo',
+          onAction: async () => {
+            await restoreCard(result.before);
+            await rebuildLedger();
+          },
+        },
+      });
+    } catch {
+      showToast({ tone: 'danger', message: 'Could not change that promo.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className={styles.orphans}>
+      <summary className={styles.orphansTitle}>
+        Promos with more than one version ({rows.length})
+      </summary>
+      <p className={styles.lead}>
+        These cards have several promos, and the collection keeps them apart. Copies recorded before
+        that sit under the first number. If one is really a different version, move it there, one
+        copy at a time.
+      </p>
+      <ul className={styles.homeList}>
+        {rows.map(({ row, printings, others }) => {
+          const name = sets.get(row.setKey)?.cardsByBase.get(row.base)?.name ?? `#${row.base}`;
+          return (
+            <li key={row.id} className={styles.homeRow}>
+              <span className={styles.orphanText}>
+                <span>
+                  <strong>{row.count}×</strong> {name} ({row.setKey}), {exactLabel(row, printings)}
+                </span>
+              </span>
+              <span className={styles.orphanActions}>
+                {others.map((other) => (
+                  <button
+                    key={other.num}
+                    type="button"
+                    className={styles.action}
+                    disabled={busy}
+                    title={`Record one copy as ${other.num}`}
+                    onClick={() => void move(row, other, name)}
+                  >
+                    Make one {other.num}
+                  </button>
+                ))}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 
@@ -788,7 +892,7 @@ function useCardModel(batchId: string, lines: IntakeLine[], set: LoadedSet | und
   const ref = { batchId, setKey, base };
   const card = set?.byNumber.get(base);
   const name = card?.Name ?? `#${base}`;
-  const printings: Printing[] = set?.printingsByBase.get(base) ?? [];
+  const printings: Printing[] = set?.exactByBase.get(base) ?? [];
   const source = sourcePrinting(printings);
   const countOf = (num: string) => lines.find((l) => l.num === num)?.count ?? 0;
   const total = lines.reduce((sum, l) => sum + l.count, 0);
@@ -894,7 +998,7 @@ function CardRow({
             {' · '}
             {printings
               .filter((p) => countOf(p.num) > 0)
-              .map((p) => `${countOf(p.num)} ${variantShortLabel(p.variant)}`)
+              .map((p) => `${countOf(p.num)} ${exactShortLabel(p, printings)}`)
               .join(' · ')}
           </span>
         </span>
@@ -996,7 +1100,7 @@ function PrintingButtons({ model, large = false }: { model: CardModel; large?: b
       {printings.map((printing) => {
         const count = countOf(printing.num);
         const isSource = printing.num === source?.num;
-        const label = variantLabel(printing.variant);
+        const label = exactLabel(printing, printings);
         const donor = donorFor(printing);
         return (
           <button
@@ -1008,12 +1112,12 @@ function PrintingButtons({ model, large = false }: { model: CardModel; large?: b
             aria-label={
               isSource
                 ? `${label}: ${count}. Move one back`
-                : `${label}: ${count}. Move one from ${donor ? variantLabel(donor.variant) : 'elsewhere'}`
+                : `${label}: ${count}. Move one from ${donor ? exactLabel(donor, printings) : 'elsewhere'}`
             }
             title={
               isSource
                 ? `${label} · ${printing.num} — click: move one back, highest printing first`
-                : `${label} · ${printing.num} — click: one from ${donor ? variantLabel(donor.variant) : 'another printing'}; Shift-click or right-click: one back`
+                : `${label} · ${printing.num} — click: one from ${donor ? exactLabel(donor, printings) : 'another printing'}; Shift-click or right-click: one back`
             }
             disabled={isSource ? !highest : !donor && count === 0}
             onClick={(event) => allocate(printing, event.shiftKey)}
@@ -1023,7 +1127,7 @@ function PrintingButtons({ model, large = false }: { model: CardModel; large?: b
             }}
           >
             <span className={styles.allocCount}>{count || ''}</span>
-            <span className={styles.allocLabel}>{variantShortLabel(printing.variant)}</span>
+            <span className={styles.allocLabel}>{exactShortLabel(printing, printings)}</span>
           </button>
         );
       })}
@@ -1069,7 +1173,7 @@ function FixCardDialog({ model, onClose }: { model: CardModel; onClose: () => vo
           </h2>
           {card?.Subtitle && <span className={styles.subtitle}>{card.Subtitle}</span>}
           <span className={styles.where}>
-            {setKey} #{shown?.num ?? base} · {shown ? variantLabel(shown.variant) : ''}
+            {setKey} #{shown?.num ?? base} · {shown ? exactLabel(shown, printings) : ''}
           </span>
         </div>
       </div>
@@ -1085,7 +1189,7 @@ function FixCardDialog({ model, onClose }: { model: CardModel; onClose: () => vo
               className={styles.choice}
               onClick={() => printing.num !== single.num && void moveCopy(ref, single, printing)}
             >
-              {variantLabel(printing.variant)}
+              {exactLabel(printing, printings)}
             </button>
           ))}
         </div>

@@ -256,11 +256,13 @@ describe('SWUDB CSV import', () => {
     expect(result.skipped).toHaveLength(2);
   });
 
-  it('finds an event promo on whichever set holds its card, aliases included', () => {
+  it('finds an event promo on whichever set holds its card, an alias as its own printing', () => {
     const result = importText('Set,CardNumber,Count\nP26,14,1\nP26,003,2\nG25,1,1', catalog);
     expect(result.printings).toEqual([
-      { setKey: 'SOR', base: 1, num: 'P26-14', variant: 'promo', count: 2 },
+      { setKey: 'SOR', base: 1, num: 'P26-14', variant: 'promo', count: 1 },
       { setKey: 'LOF', base: 142, num: 'P26-3', variant: 'promo', count: 2 },
+      // G25-1 is another promo of the same card, kept as its own printing.
+      { setKey: 'SOR', base: 1, num: 'G25-1', variant: 'promo', count: 1 },
     ]);
   });
 

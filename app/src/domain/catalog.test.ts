@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  exactLabel,
+  exactPrintings,
+  exactShortLabel,
   artNumber,
   artUrl,
   finishCounterpart,
@@ -368,5 +371,40 @@ describe('setNameWithoutKey', () => {
     expect(setNameWithoutKey('(SOR)', 'SOR')).toBe('(SOR)');
     expect(setNameWithoutKey('SOR', 'SOR')).toBe('SOR');
     expect(setNameWithoutKey('Spark of Rebellion', '')).toBe('Spark of Rebellion');
+  });
+});
+
+describe('exact printings (each promo number its own printing)', () => {
+  const printings = [
+    { num: '039', variant: 'normal' },
+    { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+    { num: 'P25-95F', variant: 'promo-foil', aliases: ['G25-2F'] },
+  ] as const;
+
+  it('splits a promo and its aliases into separate printings, in order', () => {
+    expect(exactPrintings(printings).map((p) => [p.num, p.variant])).toEqual([
+      ['039', 'normal'],
+      ['P25-95', 'promo'],
+      ['G25-2', 'promo'],
+      ['P25-95F', 'promo-foil'],
+      ['G25-2F', 'promo-foil'],
+    ]);
+  });
+
+  it('leaves a card without aliases exactly as it is', () => {
+    const plain = [{ num: '059', variant: 'normal' }] as const;
+    expect(exactPrintings(plain)).toEqual([{ num: '059', variant: 'normal' }]);
+  });
+
+  it('names a promo by its number only when the card has several of that variant', () => {
+    const exact = exactPrintings(printings);
+    expect(exactLabel(exact[1]!, exact)).toBe('Promo P25-95');
+    expect(exactLabel(exact[2]!, exact)).toBe('Promo G25-2');
+    expect(exactLabel(exact[0]!, exact)).toBe('Normal');
+    expect(exactShortLabel(exact[2]!, exact)).toBe('G25');
+    expect(exactShortLabel(exact[4]!, exact)).toBe('G25F');
+    // A lone promo keeps its plain name.
+    const lone = exactPrintings([{ num: 'SOROP-15', variant: 'promo' }]);
+    expect(exactLabel(lone[0]!, lone)).toBe('Promo');
   });
 });

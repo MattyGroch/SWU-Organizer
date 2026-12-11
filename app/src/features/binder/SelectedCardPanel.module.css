@@ -251,3 +251,9 @@
     font-size: var(--font-size-lg);
   }
 }
+
+.promoVersions {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-sm);
+}

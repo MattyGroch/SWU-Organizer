@@ -235,6 +235,37 @@ export function printingNumbers(printing: Printing): readonly string[] {
 }
 
 /**
+ * A card's printings with each promo number split out into a printing of its own: `P25-95`
+ * and `G25-2` are two Promo printings, not one with an alias. The first number of a promo
+ * stays where it was in hotkey order and its aliases follow it. Everything that records
+ * which copy you hold (Intake, inventory rows, sync) works on these; `Printing` with
+ * `aliases` stays the catalog's way of saying one variant answers to several numbers.
+ */
+export function exactPrintings(printings: readonly Printing[]): Printing[] {
+  return printings.flatMap((printing) =>
+    printingNumbers(printing).map((num) => ({ num, variant: printing.variant })),
+  );
+}
+
+/**
+ * What to call an exact printing beside its siblings: its variant, with the promo number
+ * when the card has several of that variant (`Promo G25-2`) so they can be told apart.
+ */
+export function exactLabel(printing: Printing, among: readonly Printing[]): string {
+  const label = variantLabel(printing.variant);
+  const siblings = among.filter((p) => p.variant === printing.variant).length;
+  return siblings > 1 ? `${label} ${printing.num}` : label;
+}
+
+/** The short form of `exactLabel` for a button: the promo's set code when it needs telling apart. */
+export function exactShortLabel(printing: Printing, among: readonly Printing[]): string {
+  const siblings = among.filter((p) => p.variant === printing.variant).length;
+  const promo = promoParts(printing.num);
+  if (siblings > 1 && promo) return promo.number.endsWith('F') ? `${promo.set}F` : promo.set;
+  return variantShortLabel(printing.variant);
+}
+
+/**
  * The printing a searched number names: `431` is the card's Hyperspace, `15` with promo
  * set `SOROP` its weekly-play promo. A number shared by a printing and its foil sibling
  * (`059`, `059F`) picks the plainer one, as a scan of the same card would. Undefined when
@@ -403,6 +434,8 @@ export type LoadedSet = {
   cardsByBase: Map<number, CatalogCard>;
   /** Base number → its printings, in hotkey order. */
   printingsByBase: Map<number, Printing[]>;
+  /** The same, with each promo number its own printing (see `exactPrintings`). */
+  exactByBase: Map<number, Printing[]>;
   /** Printing number → the base card it belongs to. */
   baseByPrinting: Map<string, number>;
   /** Printing number → market price. */
@@ -422,11 +455,13 @@ export function toLoadedSet(catalog: SetCatalog, prices: Map<string, number>): L
   const baseCards: Card[] = [];
   const cardsByBase = new Map<number, CatalogCard>();
   const printingsByBase = new Map<number, Printing[]>();
+  const exactByBase = new Map<number, Printing[]>();
   const baseByPrinting = new Map<string, number>();
 
   for (const card of catalog.cards) {
     cardsByBase.set(card.base, card);
     printingsByBase.set(card.base, card.printings);
+    exactByBase.set(card.base, exactPrintings(card.printings));
     for (const printing of card.printings) {
       for (const num of printingNumbers(printing)) baseByPrinting.set(num, card.base);
     }
@@ -458,6 +493,7 @@ export function toLoadedSet(catalog: SetCatalog, prices: Map<string, number>): L
     byNumber: new Map(baseCards.map((c) => [c.Number, c])),
     cardsByBase,
     printingsByBase,
+    exactByBase,
     baseByPrinting,
     prices,
   };

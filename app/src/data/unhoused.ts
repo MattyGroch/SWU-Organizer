@@ -204,6 +204,54 @@ export async function unhouseFromPocket(
   return result;
 }
 
+export type Retagged = { moved: number; before: CardSnapshot };
+
+/**
+ * Says a copy is a different promo than it was recorded as: moves one copy from one exact
+ * printing to another of the same card and variant (`P25-95` to `G25-2`). The copy keeps
+ * its home: an unhoused copy stays unhoused, a bulk-box copy stays in the box, and one in
+ * the binder or a deck stays there. `moved` is 0, changing nothing, when the copy isn't
+ * there or the two aren't the same card and variant. `before` undoes it.
+ */
+export async function retagCopy(
+  from: Pick<OwnedPrinting, 'setKey' | 'base' | 'num' | 'variant'>,
+  to: Pick<OwnedPrinting, 'num' | 'variant'>,
+  database: SwuDatabase = db,
+  now = Date.now(),
+): Promise<Retagged> {
+  const result = await database.transaction('rw', database.owned, async (): Promise<Retagged> => {
+    const rows = await database.owned.where({ setKey: from.setKey, base: from.base }).toArray();
+    const before = { setKey: from.setKey, base: from.base, rows };
+    const source = rows.find((r) => r.id === printingId(from.setKey, from.num));
+    if (!source || source.count < 1 || to.variant !== source.variant || to.num === from.num) {
+      return { moved: 0, before };
+    }
+    const target =
+      rows.find((r) => r.id === printingId(from.setKey, to.num)) ??
+      emptyOwnedRow(from.setKey, from.base, to);
+
+    const loose = Math.min(source.unhoused ?? 0, source.count);
+    const inBulk = Math.min(source.bulk ?? 0, source.count - loose);
+    const home = loose > 0 ? 'unhoused' : inBulk > 0 ? 'bulk' : 'binder';
+    const shift = (row: OwnedPrinting, sign: 1 | -1): OwnedPrinting => ({
+      ...withPlaces(
+        row,
+        Math.min(row.bulk ?? 0, row.count) + (home === 'bulk' ? sign : 0),
+        Math.min(row.unhoused ?? 0, row.count) + (home === 'unhoused' ? sign : 0),
+        now,
+      ),
+      count: row.count + sign,
+    });
+    const leaving = shift(source, -1);
+    if (leaving.count === 0) await database.owned.delete(source.id);
+    else await database.owned.put(leaving);
+    await database.owned.put(shift(target, 1));
+    return { moved: 1, before };
+  });
+  if (result.moved) notifyInventoryChanged(from.setKey);
+  return result;
+}
+
 export type Dropped = { removed: number; before: CardSnapshot };
 
 /**
