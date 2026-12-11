@@ -87,6 +87,37 @@ A new `version()` builds the ledger from today's data and is safe to run twice (
 
 The Binder tab loses its write actions, and today the scanner isn't the only way in: the Binder view's search and pockets, the collection import and "Add to collection" on a deck are the others. After the change the first of those is gone, so **Intake gets a search box** (the existing card search, across every set). A chosen card becomes a line in a `manual` Intake batch, with a printing picker, reviewed and committed like a scan batch. Committed copies land in `unhoused`, and the Intake list suggests where each goes. This ships before the Binder goes read-only, so there is never a time without a way to add a one-off card.
 
+### 9. Exact printings and keeping cards out of decks (stage 5, #215)
+
+**Goal:** an accurate inventory, down to which promo you own, and a way to say that some printings never go into a deck. Pricing is a side benefit, not the aim.
+
+**What is true today**
+- An owned row is already keyed by the exact printing number (`printingId` = `setKey:num`, for example `LOF:P25-95`). Sync and backup already carry dashed numbers as keys. So storing a second promo of the same card needs **no new table or Dexie version**.
+- The catalog holds a promo as one printing with a first number and `aliases` (`P25-95`, alias `G25-2`). Nothing lets you choose between them. Every promo copy you have recorded is therefore filed under the first number, whatever you physically hold.
+- Some code finds a row by variant (`rows.find(r => r.variant === v)` in `pocket.ts`, `unhoused.ts`, `bulk.ts`). With two promo rows on one card, that picks the wrong one.
+- A deck records `variants: { promo: 1 }`, so it cannot say which promo it holds.
+- Deck builds pull the most valuable printing first (`DECK_PULL_ORDER`). Prestige Serialized is the one hard-coded exception: it never goes into a deck.
+
+**Printings and sub-printings.** A card has variants (Normal, Foil, Hyperspace, Promo and so on). A promo variant with several numbers has one **sub-printing** per number, each its own owned row, count, home and price. Pocket and quota maths still treats them as the one variant, so a binder pocket holds a playset however its promos are split.
+
+**Keep out of decks (decided: per printing, all copies).** A flag on an owned row. A printing with it is never pulled into a deck: not by a build from the binder or bulk box, not by "take from other decks". Rules:
+- **Serialized is always display-only.** Prestige Serialized stays built in. It is not a toggle and needs no flag.
+- **Every other variant starts allowed.** You mark a printing keep-out when it should never be used (a rare promo). Some promos are fine in decks; that is each printing's choice.
+- **It stops new pulls only.** A copy already in a built deck stays there; the flag is checked when something is pulled.
+- **Pocket bumps skip it.** When a better printing pushes the weakest copy to the bulk box, a keep-out copy is never the one pushed. If every weaker copy is keep-out, the new copy goes to bulk instead.
+- **Counts are unchanged.** A keep-out copy is still binder, still counted in totals, and still shown in the Binder.
+
+**Storage and sync.** An optional `keepOut` on the owned row (not indexed, so no Dexie version). On the wire it is one more key, `"<num>@keepout": 1`, beside `@bulk` and `@unhoused`, and in backups the same way (`BACKUP_VERSION` stays 4). An old build throws on an unknown inventory key, so this ships with a schema bump: `SYNC_SCHEMA` 3 to 4, beta and the prod promotion run `REQUIRE_SCHEMA=4`, and every device is closed and reloaded as before. Deck recipes gain an optional `exact: { "<num>": count }` beside `variants` (additive; absent means "whichever promo you hold", as today).
+
+**Promos you already have.** Existing promo rows sit under the first number. A **Promos to confirm** list on Intake shows each owned promo of a card with several promo numbers. You pick which you hold, and the count moves to that row. It changes nothing until you confirm one, and never guesses.
+
+**Decks record the exact promo (5c).** A built deck's box records which promo number each copy is, so deconstructing returns it to the same row and the ledger check can match them. A deck that doesn't say keeps today's behaviour.
+
+**Order and size**
+- **5a Sub-printings (medium).** A catalog helper that lists a card's exact printings; a promo choice in the Intake review and the Binder's printing strip; row lookups by exact number instead of by variant; pricing by the exact number; the Promos to confirm list. Test with two promo rows of one card.
+- **5b Keep out of decks (medium).** The `keepOut` flag, its toggle in the Binder (Edit mode) and Intake, the wire key, the schema bump, and the deck-build, donor and bump rules. Test with an old-shape payload and a schema 3 round trip.
+- **5c Decks (medium).** `exact` on deck refs, in build, deconstruct, donors and the ledger derive.
+
 ## Staging
 
 Each stage is its own PR on `main` and goes through beta first.
@@ -95,7 +126,7 @@ Each stage is its own PR on `main` and goes through beta first.
 2. **Sync and the schema gate.** The `ledger` resource, server migration v4, and the cut-over.
 3. **Unhoused and manual add.** The Intake search box and the Intake list and badge read `unhoused`, with the suggestion and undo from #261. Deck minus and taking a deck apart move copies to `unhoused`.
 4. **Binder read-only,** with an Edit toggle whose removals unhouse.
-5. **Exact printings** in decks and the promo work (#215).
+5. **Exact printings and keep out of decks** (#215), in three PRs: **5a** promo sub-printings, **5b** "Keep out of decks", **5c** decks record the exact promo. Detail in section 9.
 6. **History and undo** (#247), with the transfer log.
 
 #256 and #261 become the small "deck holds a copy you don't have recorded" fix: one "Add to inventory" action. Their suggestion and undo code moves to stage 3.
@@ -114,3 +145,5 @@ Each stage is its own PR on `main` and goes through beta first.
 2. **Deck contents:** in the ledger, split into main and sideboard.
 3. **Unmatched deck copies at migration:** flagged `unverified` and reviewed one by one; none counted as owned until confirmed.
 4. **Transfer log:** waits for #247, after the ledger.
+5. **Keep out of decks:** per printing (all copies), not a count. Serialized is always display-only; every other variant starts allowed and you mark the ones that never go in.
+6. **Promos:** each promo number is its own sub-printing of its variant, so the inventory records exactly which you own. Prices are secondary.
