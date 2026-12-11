@@ -1,5 +1,5 @@
 import { parseDeckLibrary } from '~/domain/decks';
-import { BULK_KEY_SUFFIX } from '~/domain/ownership';
+import { BULK_KEY_SUFFIX, UNHOUSED_KEY_SUFFIX } from '~/domain/ownership';
 
 import { parseCsv, type CsvTable } from './csv';
 import { PrintingResolver, type CatalogLookup } from './resolve';
@@ -201,7 +201,8 @@ export const BACKUP_VERSION = 4;
 
 /**
  * This app's own JSON backup: printings per set, with each printing's bulk-box copies
- * under "059@bulk" beside "059", and the deck library under `decks`. Older versions are
+ * under "059@bulk" beside "059" (and unhoused ones under "059@unhoused"), and the deck
+ * library under `decks`. Older versions are
  * refused rather than half-read: they cannot say which copies are in the bulk box.
  */
 export function importAppJson(payload: unknown, catalog: CatalogLookup): ImportResult {
@@ -214,6 +215,7 @@ export function importAppJson(payload: unknown, catalog: CatalogLookup): ImportR
 
   const resolver = new PrintingResolver(catalog);
   const bulk = new Map<string, number>();
+  const unhoused = new Map<string, number>();
 
   for (const [setKey, inventory] of Object.entries(payload.sets)) {
     if (!isRecord(inventory)) {
@@ -224,6 +226,10 @@ export function importAppJson(payload: unknown, catalog: CatalogLookup): ImportR
         bulk.set(`${setKey}:${num.slice(0, -BULK_KEY_SUFFIX.length)}`, Number(count) || 0);
         continue;
       }
+      if (num.endsWith(UNHOUSED_KEY_SUFFIX)) {
+        unhoused.set(`${setKey}:${num.slice(0, -UNHOUSED_KEY_SUFFIX.length)}`, Number(count) || 0);
+        continue;
+      }
       resolver.addByPrinting(setKey, num, count, `${setKey} ${num} x${String(count)}`);
     }
   }
@@ -231,7 +237,12 @@ export function importAppJson(payload: unknown, catalog: CatalogLookup): ImportR
   return {
     printings: resolver.printings.map((p) => {
       const inBulk = Math.min(bulk.get(`${p.setKey}:${p.num}`) ?? 0, p.count);
-      return inBulk > 0 ? { ...p, bulk: inBulk } : p;
+      const loose = Math.min(unhoused.get(`${p.setKey}:${p.num}`) ?? 0, p.count - inBulk);
+      return {
+        ...p,
+        ...(inBulk > 0 && { bulk: inBulk }),
+        ...(loose > 0 && { unhoused: loose }),
+      };
     }),
     recognized: resolver.recognized,
     skipped: resolver.skipped,

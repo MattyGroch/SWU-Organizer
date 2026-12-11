@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { parseSetCatalog, toLoadedSet, type LoadedSet } from '~/domain/catalog';
 
-import { SwuDatabase } from './db';
+import { SwuDatabase, withCount, type OwnedPrinting } from './db';
 import {
   adjustPrinting,
   defaultPrinting,
@@ -169,5 +169,36 @@ describe('bulk copies', () => {
     expect(await database.owned.get('SOR:059')).toMatchObject({ count: 2, bulk: 2 });
     await setPrintingCount('SOR', 59, normal(), 1, database);
     expect(await database.owned.get('SOR:059')).toMatchObject({ count: 1, bulk: 1 });
+  });
+});
+
+describe('withCount', () => {
+  const row: OwnedPrinting = {
+    id: 'SOR:059',
+    setKey: 'SOR',
+    base: 59,
+    num: '059',
+    variant: 'normal',
+    count: 6,
+    bulk: 2,
+    unhoused: 3,
+    updatedAt: 1,
+  };
+
+  it('keeps bulk and unhoused while they still fit', () => {
+    expect(withCount(row, 6, 9)).toMatchObject({ count: 6, bulk: 2, unhoused: 3 });
+  });
+
+  it('lets the bulk box keep its copies first, then trims unhoused to what is left', () => {
+    expect(withCount(row, 4, 9)).toMatchObject({ count: 4, bulk: 2, unhoused: 2 });
+    expect(withCount(row, 2, 9)).toMatchObject({ count: 2, bulk: 2 });
+    expect(withCount(row, 2, 9).unhoused).toBeUndefined();
+  });
+
+  it('leaves a row with neither exactly as it was', () => {
+    const plain = { ...row, bulk: undefined, unhoused: undefined };
+    delete plain.bulk;
+    delete plain.unhoused;
+    expect(withCount(plain, 3, 9)).toEqual({ ...plain, count: 3, updatedAt: 9 });
   });
 });

@@ -20,8 +20,9 @@ import type { SetKey } from './types';
  * replace the derivation, and it lets the real data be checked first.
  */
 
-/** Where a copy lives. `unhoused` is not produced yet: it arrives with the stored ledger. */
-export type LedgerHome = 'binder' | 'bulk' | `deck:${string}:main` | `deck:${string}:side`;
+/** Where a copy lives. `unhoused` is owned but waiting to be put away. */
+export type LedgerHome =
+  'binder' | 'bulk' | 'unhoused' | `deck:${string}:main` | `deck:${string}:side`;
 
 export type OwnedForLedger = {
   setKey: SetKey;
@@ -30,6 +31,7 @@ export type OwnedForLedger = {
   variant: VariantSlug;
   count: number;
   bulk?: number;
+  unhoused?: number;
 };
 
 export type LedgerEntry = {
@@ -91,7 +93,8 @@ export function deriveLedger(rows: readonly OwnedForLedger[], library: DeckLibra
   const left = new Map<OwnedForLedger, { binder: number; bulk: number }>();
   for (const row of [...byCard.values()].flat()) {
     const bulk = Math.min(row.bulk ?? 0, row.count);
-    left.set(row, { binder: row.count - bulk, bulk });
+    const unhoused = Math.min(row.unhoused ?? 0, row.count - bulk);
+    left.set(row, { binder: row.count - bulk - unhoused, bulk });
   }
 
   const entries = new Map<string, LedgerEntry>();
@@ -199,6 +202,11 @@ export function deriveLedger(rows: readonly OwnedForLedger[], library: DeckLibra
   for (const [row, have] of left) {
     put(row, 'binder', have.binder);
     put(row, 'bulk', have.bulk);
+    put(
+      row,
+      'unhoused',
+      Math.min(row.unhoused ?? 0, row.count - Math.min(row.bulk ?? 0, row.count)),
+    );
   }
 
   return { entries: [...entries.values()], unverified, ambiguous };
@@ -208,16 +216,18 @@ export type Totals = {
   owned: number;
   binder: number;
   bulk: number;
+  unhoused: number;
   inDecks: number;
   unverified: number;
 };
 
 export function ledgerTotals(rows: readonly OwnedForLedger[], ledger: DerivedLedger): Totals {
-  const totals: Totals = { owned: 0, binder: 0, bulk: 0, inDecks: 0, unverified: 0 };
+  const totals: Totals = { owned: 0, binder: 0, bulk: 0, unhoused: 0, inDecks: 0, unverified: 0 };
   for (const row of rows) totals.owned += Math.max(0, row.count);
   for (const entry of ledger.entries) {
     if (entry.home === 'binder') totals.binder += entry.count;
     else if (entry.home === 'bulk') totals.bulk += entry.count;
+    else if (entry.home === 'unhoused') totals.unhoused += entry.count;
     else if (isDeckHome(entry.home)) totals.inDecks += entry.count;
   }
   for (const entry of ledger.unverified) totals.unverified += entry.count;

@@ -1,5 +1,5 @@
 import { printingNumbers, type LoadedSet } from '~/domain/catalog';
-import { BULK_KEY_SUFFIX } from '~/domain/ownership';
+import { BULK_KEY_SUFFIX, UNHOUSED_KEY_SUFFIX } from '~/domain/ownership';
 import { mergeInventory } from '~/domain/syncMerge';
 import type { SetKey } from '~/domain/types';
 
@@ -14,7 +14,7 @@ import { createSyncEngine, makeBroadcastPort, type SyncEngine } from './engine';
  * accepts. Pulled payloads are resolved back through the catalog.
  *
  * Copies in the bulk box ride along under their own key, "059@bulk", so a merge treats
- * them like any other count.
+ * them like any other count. Copies with no home yet do the same under "059@unhoused".
  */
 
 export type InventoryPayload = Record<string, number>;
@@ -28,6 +28,7 @@ export async function snapshotSet(
   for (const row of rows) {
     payload[row.num] = row.count;
     if (row.bulk) payload[row.num + BULK_KEY_SUFFIX] = row.bulk;
+    if (row.unhoused) payload[row.num + UNHOUSED_KEY_SUFFIX] = row.unhoused;
   }
   return payload;
 }
@@ -47,7 +48,7 @@ export function payloadToOwned(
   const byNum = new Map<string, OwnedPrinting>();
   const unknown: string[] = [];
   for (const [num, rawCount] of Object.entries(payload)) {
-    if (num.endsWith(BULK_KEY_SUFFIX)) continue;
+    if (num.endsWith(BULK_KEY_SUFFIX) || num.endsWith(UNHOUSED_KEY_SUFFIX)) continue;
     const count = Number(rawCount);
     if (!Number.isFinite(count) || count <= 0) continue;
 
@@ -63,9 +64,11 @@ export function payloadToOwned(
 
     // Two devices' merged edits can leave more in bulk than owned; the total wins.
     const bulk = Math.min(Number(payload[num + BULK_KEY_SUFFIX]) || 0, count);
+    const loose = Math.min(Number(payload[num + UNHOUSED_KEY_SUFFIX]) || 0, count - bulk);
     const seen = byNum.get(printing.num);
     const total = (seen?.count ?? 0) + count;
     const totalBulk = (seen?.bulk ?? 0) + bulk;
+    const totalLoose = (seen?.unhoused ?? 0) + loose;
     byNum.set(printing.num, {
       id: printingId(setKey, printing.num),
       setKey,
@@ -74,6 +77,7 @@ export function payloadToOwned(
       variant: printing.variant,
       count: total,
       ...(totalBulk > 0 && { bulk: totalBulk }),
+      ...(totalLoose > 0 && { unhoused: totalLoose }),
       updatedAt: now,
     });
   }

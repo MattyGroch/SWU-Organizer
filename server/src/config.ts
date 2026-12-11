@@ -23,6 +23,8 @@ const Env = z.object({
     .pipe(z.array(z.string().email()).min(1, 'ALLOWED_EMAILS must include at least one email')),
   COOKIE_SECURE: bool.default(true),
   TRUST_PROXY: bool.default(true),
+  // Refuse sync writes from clients older than this data format (0 = accept all). See schemaGate.ts.
+  REQUIRE_SCHEMA: z.coerce.number().int().min(0).default(0),
 })
 
 export type Config = z.infer<typeof Env>

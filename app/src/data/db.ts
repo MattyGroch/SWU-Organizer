@@ -37,6 +37,11 @@ export type OwnedPrinting = {
    * binder, so which copies sit where cannot be worked out from totals.
    */
   bulk?: number;
+  /**
+   * How many of `count` have no home yet: owned, but in no binder pocket, bulk box or deck
+   * until put away. Never more than `count - bulk`, and absent when none are.
+   */
+  unhoused?: number;
   updatedAt: number;
 };
 
@@ -180,11 +185,16 @@ export function emptyOwnedRow(
  * first, and the bulk count only drops once the binder has none left.
  */
 export function withCount(row: OwnedPrinting, count: number, now: number): OwnedPrinting {
-  const { bulk, ...rest } = row;
+  const { bulk, unhoused, ...rest } = row;
   const kept = Math.min(bulk ?? 0, count);
-  return kept > 0
-    ? { ...rest, count, bulk: kept, updatedAt: now }
-    : { ...rest, count, updatedAt: now };
+  const keptUnhoused = Math.min(unhoused ?? 0, count - kept);
+  return {
+    ...rest,
+    count,
+    ...(kept > 0 && { bulk: kept }),
+    ...(keptUnhoused > 0 && { unhoused: keptUnhoused }),
+    updatedAt: now,
+  };
 }
 
 export class SwuDatabase extends Dexie {

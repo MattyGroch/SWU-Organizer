@@ -272,3 +272,58 @@ describe('bulk copies in sync payloads', () => {
     expect(await database.owned.get('SOR:059')).toMatchObject({ count: 1, bulk: 1 });
   });
 });
+
+describe('unhoused copies on the wire', () => {
+  it('rides along as "<num>@unhoused", like bulk', async () => {
+    await database.owned.put({
+      id: 'SOR:059',
+      setKey: 'SOR',
+      base: 59,
+      num: '059',
+      variant: 'normal',
+      count: 5,
+      bulk: 1,
+      unhoused: 2,
+      updatedAt: 1,
+    });
+    expect(await snapshotSet('SOR', database)).toEqual({
+      '059': 5,
+      '059@bulk': 1,
+      '059@unhoused': 2,
+    });
+  });
+
+  it('reads them back, and keeps a payload without them exactly as before', () => {
+    const { rows, unknown } = payloadToOwned('SOR', { '059': 5, '059@unhoused': 2, '324': 1 }, set);
+    expect(unknown).toEqual([]);
+    expect(rows.find((r) => r.num === '059')).toMatchObject({ count: 5, unhoused: 2 });
+    expect(rows.find((r) => r.num === '324')!.unhoused).toBeUndefined();
+  });
+
+  it('never keeps more unhoused than are left after the bulk box', () => {
+    const { rows } = payloadToOwned('SOR', { '059': 3, '059@bulk': 2, '059@unhoused': 5 }, set);
+    expect(rows[0]).toMatchObject({ count: 3, bulk: 2, unhoused: 1 });
+  });
+
+  it('round-trips through the database', async () => {
+    await applyInventoryPayload(
+      'SOR',
+      { '059': 4, '059@bulk': 1, '059@unhoused': 2 },
+      set,
+      database,
+    );
+    expect(await snapshotSet('SOR', database)).toEqual({
+      '059': 4,
+      '059@bulk': 1,
+      '059@unhoused': 2,
+    });
+  });
+
+  it('merges one device unhousing a copy with another adding one', async () => {
+    const { mergeInventory } = await import('~/domain/syncMerge');
+    const base = { '059': 3 };
+    const unhoused = { '059': 3, '059@unhoused': 1 };
+    const added = { '059': 4 };
+    expect(mergeInventory(unhoused, added, base)).toEqual({ '059': 4, '059@unhoused': 1 });
+  });
+});

@@ -40,6 +40,9 @@ export type BroadcastPort<T> = {
   onMessage: (handler: (payload: BroadcastPayload<T>) => void) => () => void;
 };
 
+/** The data format this build reads and writes; the server can require it of writers. */
+export const SYNC_SCHEMA = 3;
+
 export type SyncEngineOptions<T> = {
   /** Namespaces the persisted state key and the broadcast channel. */
   name: string;
@@ -234,6 +237,9 @@ export function createSyncEngine<T>(options: SyncEngineOptions<T>) {
         headers: {
           'content-type': 'application/json',
           'if-match': String(state.versions[key] ?? 0),
+          // Tells the server this build understands the current data format (see
+          // server/src/schemaGate.ts); an older build omits it and its writes are refused.
+          'x-swu-schema': String(SYNC_SCHEMA),
         },
         body: JSON.stringify({ data }),
       });

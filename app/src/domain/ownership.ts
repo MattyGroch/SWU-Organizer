@@ -20,6 +20,12 @@ import { resolveQuota } from './inventory';
  */
 export const BULK_KEY_SUFFIX = '@bulk';
 
+/**
+ * Likewise a printing's unhoused copies, under "059@unhoused": owned, but in no binder
+ * pocket, bulk box or deck until put away.
+ */
+export const UNHOUSED_KEY_SUFFIX = '@unhoused';
+
 export type VariantCounts = Partial<Record<VariantSlug, number>>;
 
 export type OwnedCounts = {
@@ -28,6 +34,8 @@ export type OwnedCounts = {
   byVariant: VariantCounts;
   /** The part of `byVariant` whose home is the bulk box. Absent when none is. */
   bulkByVariant?: VariantCounts;
+  /** The part of `byVariant` with no home yet. Absent when none is. */
+  unhousedByVariant?: VariantCounts;
 };
 
 export const EMPTY_OWNED: OwnedCounts = { total: 0, byVariant: {} };
@@ -153,7 +161,8 @@ export const NO_HOMES: Homes = { binder: {}, bulk: {} };
 
 export function homesOf(counts: OwnedCounts): Homes {
   const bulk = counts.bulkByVariant ?? {};
-  return { binder: subtractVariants(counts.byVariant, bulk), bulk };
+  const unhoused = counts.unhousedByVariant ?? {};
+  return { binder: subtractVariants(subtractVariants(counts.byVariant, bulk), unhoused), bulk };
 }
 
 export function addHomes(a: Homes, b: Homes): Homes {
@@ -196,10 +205,11 @@ export function spillToBulk<T extends OwnedRowLike>(
   held: VariantCounts = {},
 ): T[] {
   const inBulk = (row: T) => Math.min(row.bulk ?? 0, row.count);
+  const unhoused = (row: T) => Math.min(row.unhoused ?? 0, row.count - inBulk(row));
   const heldLeft: VariantCounts = { ...held };
   const inPocket = new Map<T, number>();
   for (const row of rows) {
-    const home = row.count - inBulk(row);
+    const home = row.count - inBulk(row) - unhoused(row);
     const out = Math.min(heldLeft[row.variant] ?? 0, home);
     heldLeft[row.variant] = (heldLeft[row.variant] ?? 0) - out;
     inPocket.set(row, home - out);
@@ -281,6 +291,7 @@ export type OwnedRowLike = {
   variant: VariantSlug;
   count: number;
   bulk?: number;
+  unhoused?: number;
 };
 
 /** Folds per-printing rows into per-card totals for a whole set. */
@@ -296,6 +307,11 @@ export function indexOwnership(rows: readonly OwnedRowLike[]): Map<number, Owned
     if (bulk > 0) {
       entry.bulkByVariant ??= {};
       entry.bulkByVariant[row.variant] = (entry.bulkByVariant[row.variant] ?? 0) + bulk;
+    }
+    const unhoused = Math.min(row.unhoused ?? 0, row.count - bulk);
+    if (unhoused > 0) {
+      entry.unhousedByVariant ??= {};
+      entry.unhousedByVariant[row.variant] = (entry.unhousedByVariant[row.variant] ?? 0) + unhoused;
     }
     index.set(row.base, entry);
   }

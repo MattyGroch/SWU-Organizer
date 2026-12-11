@@ -253,6 +253,29 @@ describe('buildExport', () => {
     expect(strip(await other.owned.toArray())).toEqual(strip(await database.owned.toArray()));
   });
 
+  it('writes unhoused copies beside the bulk ones, and reads them back', async () => {
+    await applyImport(
+      [{ ...printing('SOR', 59, '059', 'normal', 5), bulk: 1, unhoused: 2 }],
+      'replaceSets',
+      { database },
+    );
+    const payload = await buildExport(database);
+    expect(payload.sets.SOR).toEqual({ '059': 5, '059@bulk': 1, '059@unhoused': 2 });
+    expect(await database.owned.get('SOR:059')).toMatchObject({ count: 5, bulk: 1, unhoused: 2 });
+  });
+
+  it('keeps existing unhoused copies when adding, and drops none from a backup without them', async () => {
+    await applyImport(
+      [{ ...printing('SOR', 59, '059', 'normal', 3), unhoused: 1 }],
+      'replaceSets',
+      {
+        database,
+      },
+    );
+    await applyImport([printing('SOR', 59, '059', 'normal', 2)], 'add', { database });
+    expect(await database.owned.get('SOR:059')).toMatchObject({ count: 5, unhoused: 1 });
+  });
+
   it('includes the deck library, so a backup restores decks too', async () => {
     const library: DeckLibrary = { ...emptyDeckLibrary, preconOwnership: { 'SOR-Luke': 1 } };
     await applyImport([], 'add', { database, deckLibrary: library });
