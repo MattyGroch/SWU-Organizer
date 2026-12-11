@@ -105,7 +105,7 @@ describe('applyInventoryPayload', () => {
     expect((await database.owned.toArray())[0]!.count).toBe(3);
   });
 
-  it('stores a promo alias under the printing it belongs to', async () => {
+  it('keeps each promo number as its own printing, never collapsing one onto another', async () => {
     const withPromo = toLoadedSet(
       parseSetCatalog({
         setKey: 'LOF',
@@ -125,17 +125,19 @@ describe('applyInventoryPayload', () => {
       }),
       new Map(),
     );
-    // An older device still writes the alias; a newer one the printing's own number.
+    // Two promos of the same card, held as different copies.
     await applyInventoryPayload(
       'LOF',
-      { '1050': 1, '1050@bulk': 1, 'P25-79': 1 },
+      { '1050': 1, '1050@bulk': 1, 'P25-79': 2 },
       withPromo,
       database,
     );
 
-    const rows = await database.owned.toArray();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ num: 'P25-79', variant: 'promo', base: 79, count: 2, bulk: 1 });
+    const rows = (await database.owned.toArray()).sort((a, b) => a.num.localeCompare(b.num));
+    expect(rows.map((r) => [r.num, r.variant, r.count, r.bulk])).toEqual([
+      ['1050', 'promo', 1, 1],
+      ['P25-79', 'promo', 2, undefined],
+    ]);
   });
 
   it('ignores non-positive counts', async () => {

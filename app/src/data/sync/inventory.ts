@@ -1,4 +1,4 @@
-import { printingNumbers, type LoadedSet } from '~/domain/catalog';
+import type { LoadedSet } from '~/domain/catalog';
 import { BULK_KEY_SUFFIX, UNHOUSED_KEY_SUFFIX } from '~/domain/ownership';
 import { mergeInventory } from '~/domain/syncMerge';
 import type { SetKey } from '~/domain/types';
@@ -36,8 +36,8 @@ export async function snapshotSet(
 /**
  * Turns a server payload into the rows it stands for, without storing them.
  *
- * A promo alias (`1050`, written by a device on an older catalog) resolves to the printing
- * it now belongs to (`P25-79`). Printings this catalog does not know come back in `unknown`.
+ * Each key is an exact printing number, promo numbers included. Printings this catalog does
+ * not know come back in `unknown`.
  */
 export function payloadToOwned(
   setKey: SetKey,
@@ -53,10 +53,10 @@ export function payloadToOwned(
     if (!Number.isFinite(count) || count <= 0) continue;
 
     const base = set.baseByPrinting.get(num);
+    // Each promo number is its own printing, so a row stays under the number it was
+    // recorded with rather than collapsing onto the promo's first number.
     const printing =
-      base === undefined
-        ? undefined
-        : set.cardsByBase.get(base)?.printings.find((p) => printingNumbers(p).includes(num));
+      base === undefined ? undefined : set.exactByBase.get(base)?.find((p) => p.num === num);
     if (base === undefined || !printing) {
       unknown.push(num);
       continue;

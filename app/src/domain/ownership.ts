@@ -36,6 +36,11 @@ export type OwnedCounts = {
   bulkByVariant?: VariantCounts;
   /** The part of `byVariant` with no home yet. Absent when none is. */
   unhousedByVariant?: VariantCounts;
+  /**
+   * Copies by exact printing number, for the variants that have several (a card's promos:
+   * `P25-95` and `G25-2` are both `promo` in `byVariant`). Absent when no row says.
+   */
+  byNum?: Record<string, number>;
 };
 
 export const EMPTY_OWNED: OwnedCounts = { total: 0, byVariant: {} };
@@ -288,6 +293,7 @@ export function cardValue(
 
 export type OwnedRowLike = {
   base: number;
+  num?: string;
   variant: VariantSlug;
   count: number;
   bulk?: number;
@@ -297,12 +303,20 @@ export type OwnedRowLike = {
 /** Folds per-printing rows into per-card totals for a whole set. */
 export function indexOwnership(rows: readonly OwnedRowLike[]): Map<number, OwnedCounts> {
   const index = new Map<number, OwnedCounts>();
+  const variantNums = new Map<number, Map<VariantSlug, Set<string>>>();
 
   for (const row of rows) {
     if (row.count <= 0) continue;
     const entry = index.get(row.base) ?? { total: 0, byVariant: {} };
     entry.total += row.count;
     entry.byVariant[row.variant] = (entry.byVariant[row.variant] ?? 0) + row.count;
+    if (row.num !== undefined) {
+      entry.byNum ??= {};
+      entry.byNum[row.num] = (entry.byNum[row.num] ?? 0) + row.count;
+      const seen = variantNums.get(row.base) ?? new Map<VariantSlug, Set<string>>();
+      seen.set(row.variant, (seen.get(row.variant) ?? new Set()).add(row.num));
+      variantNums.set(row.base, seen);
+    }
     const bulk = Math.min(row.bulk ?? 0, row.count);
     if (bulk > 0) {
       entry.bulkByVariant ??= {};
@@ -314,6 +328,16 @@ export function indexOwnership(rows: readonly OwnedRowLike[]): Map<number, Owned
       entry.unhousedByVariant[row.variant] = (entry.unhousedByVariant[row.variant] ?? 0) + unhoused;
     }
     index.set(row.base, entry);
+  }
+
+  // The per-number split only matters for promos (several numbers to one variant), or
+  // where one variant is held under several numbers.
+  for (const [base, entry] of index) {
+    const variants = variantNums.get(base) ?? new Map<VariantSlug, Set<string>>();
+    const matters = [...variants].some(
+      ([variant, nums]) => nums.size > 1 || variant === 'promo' || variant === 'promo-foil',
+    );
+    if (!matters) delete entry.byNum;
   }
 
   return index;

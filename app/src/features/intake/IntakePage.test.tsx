@@ -441,6 +441,113 @@ describe('Intake: unhoused copies', () => {
   });
 });
 
+const lof = toLoadedSet(
+  parseSetCatalog({
+    setKey: 'LOF',
+    label: 'LOF',
+    cards: [
+      {
+        base: 39,
+        name: 'Darth Sidious',
+        type: 'Unit',
+        aspects: [],
+        printings: [
+          { num: '039', variant: 'normal' },
+          { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+        ],
+      },
+    ],
+  }),
+  new Map(),
+);
+
+describe('Intake: promos with more than one version', () => {
+  beforeEach(async () => {
+    await db.open();
+    await Promise.all([db.owned.clear(), db.intakeBatches.clear(), db.intakeLines.clear()]);
+  });
+
+  const renderLof = () => {
+    const root = createRootRoute();
+    const intake = createRoute({
+      getParentRoute: () => root,
+      path: '/intake',
+      component: () => (
+        <ToastProvider>
+          <IntakePage sets={new Map([['LOF', lof]])} />
+        </ToastProvider>
+      ),
+    });
+    render(
+      <RouterProvider
+        router={createRouter({
+          routeTree: root.addChildren([intake]),
+          history: createMemoryHistory({ initialEntries: ['/intake'] }),
+        })}
+      />,
+    );
+  };
+
+  it('lets the review say which promo a copy is, and records that exact number', async () => {
+    await queueScan({ setKey: 'LOF', base: 39, num: '039', variant: 'normal' });
+    renderLof();
+    const group = await screen.findByRole('group', { name: 'Printings of Darth Sidious' });
+    // Each promo number is its own button, told apart by its number.
+    await userEvent.click(within(group).getByRole('button', { name: /^Promo G25-2: 0/ }));
+    await waitFor(async () =>
+      expect((await db.intakeLines.toArray()).map((l) => [l.num, l.variant, l.count])).toEqual([
+        ['G25-2', 'promo', 1],
+      ]),
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add 1 card to collection' }));
+    await waitFor(async () =>
+      expect(await db.owned.get('LOF:G25-2')).toMatchObject({ variant: 'promo', count: 1 }),
+    );
+    expect(await db.owned.get('LOF:P25-95')).toBeUndefined();
+  });
+
+  it('lists owned promos of such cards, and moves a copy to the version it really is', async () => {
+    await db.owned.put({
+      id: 'LOF:P25-95',
+      setKey: 'LOF',
+      base: 39,
+      num: 'P25-95',
+      variant: 'promo',
+      count: 2,
+      updatedAt: 1,
+    });
+    renderLof();
+    await userEvent.click(await screen.findByText(/Promos with more than one version/));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make one G25-2' }));
+    await waitFor(async () => {
+      expect(await db.owned.get('LOF:P25-95')).toMatchObject({ count: 1 });
+      expect(await db.owned.get('LOF:G25-2')).toMatchObject({ count: 1, variant: 'promo' });
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(async () => {
+      expect(await db.owned.get('LOF:P25-95')).toMatchObject({ count: 2 });
+      expect(await db.owned.get('LOF:G25-2')).toBeUndefined();
+    });
+  });
+
+  it('shows nothing for a promo that has only one version', async () => {
+    await db.owned.put({
+      id: 'LOF:039',
+      setKey: 'LOF',
+      base: 39,
+      num: '039',
+      variant: 'normal',
+      count: 1,
+      updatedAt: 1,
+    });
+    renderLof();
+    await screen.findByText('Intake');
+    expect(screen.queryByText(/Promos with more than one version/)).not.toBeInTheDocument();
+  });
+});
+
 describe('Intake: adding a card by name', () => {
   beforeEach(async () => {
     await db.open();

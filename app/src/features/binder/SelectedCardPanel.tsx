@@ -78,6 +78,15 @@ export function SelectedCardPanel({
   const inBulk = sumVariants(boxCounts(counts, held));
   const inDecks = sumVariants(held.binder) + sumVariants(held.bulk);
   const printings = set.printingsByBase.get(card.Number) ?? [];
+  // A card with several promo numbers says which of them you hold, since the strip above
+  // counts a promo once however many versions you have.
+  const exact = set.exactByBase.get(card.Number) ?? [];
+  const promoVersions = exact.filter(
+    (p) =>
+      (p.variant === 'promo' || p.variant === 'promo-foil') &&
+      exact.filter((q) => q.variant === p.variant).length > 1 &&
+      (counts.byNum?.[p.num] ?? 0) > 0,
+  );
 
   return (
     <div className={styles.panel}>
@@ -202,6 +211,12 @@ export function SelectedCardPanel({
         promoArt={promoArt}
         onChoosePromoArt={onChoosePromoArt}
       />
+      {promoVersions.length > 0 && (
+        <p className={styles.promoVersions}>
+          Promo versions you own:{' '}
+          {promoVersions.map((p) => `${p.num} ×${counts.byNum?.[p.num]}`).join(' · ')}
+        </p>
+      )}
     </div>
   );
 }
