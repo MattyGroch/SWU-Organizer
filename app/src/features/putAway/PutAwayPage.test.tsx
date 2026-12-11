@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { db, writeMeta } from '~/data/db';
 import { commitBatch, queueScan } from '~/data/intake';
-import { logScan, stackCards } from '~/data/stacks';
+import { createUnhousedStack, logScan, stackCards } from '~/data/stacks';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
 
 import { PutAwayPage } from './PutAwayPage';
@@ -449,6 +449,30 @@ describe('PutAwayPage', () => {
       await userEvent.click(screen.getByRole('button', { name: /It isn’t here/ }));
       await waitFor(async () => expect(await unhousedOf()).toEqual(['059×1', '080×1']));
       expect(await db.owned.get('SOR:001')).toBeUndefined();
+    });
+
+    it('corrects a stack made from the collection without touching queued scans', async () => {
+      await writeMeta(db, 'putAway:pace', '10');
+      // A scan of the same card waits in Intake, and the walk-through is for owned copies.
+      await queueScan(card(1));
+      await db.owned.put({
+        id: 'SOR:001',
+        setKey: 'SOR',
+        base: 1,
+        num: '001',
+        variant: 'normal',
+        count: 1,
+        unhoused: 1,
+        updatedAt: 1,
+      });
+      const stackId = await createUnhousedStack([card(1)]);
+      renderPage(stackId);
+      await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+      await waitFor(() => expect(spoken.at(-1)).toMatch(/Krennic/));
+      await userEvent.click(screen.getByRole('button', { name: 'Wrong card?' }));
+      await userEvent.click(screen.getByRole('button', { name: /It isn’t here/ }));
+      await waitFor(async () => expect(await db.owned.get('SOR:001')).toBeUndefined());
+      expect(await queued()).toEqual(['001×1']);
     });
 
     it('records a copy the scanner missed as another unhoused copy', async () => {

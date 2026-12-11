@@ -365,7 +365,8 @@ function Walk({
    */
   const takeBack = async (card: StackCardInput): Promise<boolean> => {
     if (card.fate === 'unsure') return false;
-    if (await unqueuePrinting(card)) return false;
+    // Cards made into a stack from the collection were never queued in Intake.
+    if (!stack.fromUnhoused && (await unqueuePrinting(card))) return false;
     if (await dropUnhoused(card, 1)) return true;
     throw new Error(
       'That copy is already filed away, so it can’t be changed from here. Fix it in the binder or bulk box.',
@@ -393,7 +394,7 @@ function Walk({
     onMissedCopy: () =>
       fixed(async () => {
         const { setKey, base, num, variant } = card;
-        const committed = !(await hasOpenScanBatch());
+        const committed = stack.fromUnhoused || !(await hasOpenScanBatch());
         await addMissedCopy(stack.id, await entryFor({ setKey, base, num, variant }, committed));
         return committed
           ? 'Added to your collection. Put the extra copy to one side: it’s filed at the end.'

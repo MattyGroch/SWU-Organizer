@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -41,6 +41,7 @@ import type { SetKey } from '~/domain/types';
 import type { SearchSuggestion } from '~/domain/search';
 import { CardSearch } from '~/features/search/CardSearch';
 import { StackList } from '~/features/putAway/StackList';
+import { startUnhousedWalk } from '~/features/putAway/unhousedStack';
 import { useToast } from '~/ui/toastContext';
 
 import styles from './IntakePage.module.css';
@@ -184,7 +185,7 @@ function NeedsAHome({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
         You own these, but they aren’t in a binder, the bulk box or a deck. Put each one away where
         the binder rules say, or send it to the bulk box.
       </p>
-      {rows.length > 1 && <PutAllAway rows={rows} sets={sets} />}
+      <PutAllAway rows={rows} sets={sets} />
       <ul className={styles.homeList}>
         {rows.map((row) => (
           <UnhousedItem key={`${row.setKey}:${row.num}`} row={row} sets={sets} />
@@ -195,13 +196,29 @@ function NeedsAHome({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
 }
 
 /**
- * Puts every row away by the recommended plan, one printing at a time. Each is planned
- * after the one before it is filed, so four copies of a card queued apart can't all be
- * promised the same empty pocket.
+ * "Put all away" starts the put-away walk-through for these cards, the one a scanned stack
+ * gets: where each goes, pile by pile, with nothing recorded until you finish it. For when
+ * the cards are in your hand. The quieter button files them all by the recommendations
+ * with no walk-through, one printing at a time, each planned after the one before it is
+ * filed so four copies of a card can't all be promised the same empty pocket.
  */
 function PutAllAway({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, LoadedSet> }) {
   const showToast = useToast();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+
+  async function walk() {
+    setBusy(true);
+    try {
+      const stackId = await startUnhousedWalk(sets);
+      if (!stackId) return;
+      await navigate({ to: '/put-away/$stackId', params: { stackId } });
+    } catch {
+      showToast({ tone: 'danger', message: 'Could not start putting them away.' });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function putAll() {
     setBusy(true);
@@ -241,15 +258,18 @@ function PutAllAway({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
 
   return (
     <p className={styles.orphanActions}>
-      <button
-        type="button"
-        className={styles.primary}
-        disabled={busy}
-        onClick={() => void putAll()}
-      >
+      <button type="button" className={styles.primary} disabled={busy} onClick={() => void walk()}>
         Put all away
       </button>
-      <span className={styles.orphanAdvice}>By the recommendations below.</span>
+      <button
+        type="button"
+        className={styles.action}
+        disabled={busy}
+        title="Record every card where it is recommended, without the step-by-step walk-through"
+        onClick={() => void putAll()}
+      >
+        File without the walk-through
+      </button>
     </p>
   );
 }

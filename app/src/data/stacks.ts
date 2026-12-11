@@ -48,6 +48,32 @@ export async function logScan(
   });
 }
 
+/**
+ * A stack made from cards that are already owned but have no home, so they can be put away
+ * with the same walk-through as scanned ones. It is closed from the start: scans never join
+ * it. Cards are in the order given, the first at the bottom.
+ */
+export async function createUnhousedStack(
+  entries: readonly ScanEntry[],
+  { database = db, now = Date.now() }: { database?: SwuDatabase; now?: number } = {},
+): Promise<string> {
+  return database.transaction('rw', database.stacks, database.stackCards, async () => {
+    const id = newId();
+    await database.stacks.add({
+      id,
+      label: 'Cards needing a home',
+      createdAt: now,
+      closedAt: now,
+      step: 0,
+      fromUnhoused: true,
+    });
+    await database.stackCards.bulkAdd(
+      entries.map((entry, seq) => ({ id: newId(), stackId: id, seq, ...entry })),
+    );
+    return id;
+  });
+}
+
 /** Re-records a scanned card in place — a correction keeps its place in the stack. */
 export async function updateScan(
   id: string,
