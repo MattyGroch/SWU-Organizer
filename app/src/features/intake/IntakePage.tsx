@@ -762,13 +762,28 @@ function useCardModel(batchId: string, lines: IntakeLine[], set: LoadedSet | und
   // the "highest" — the first to give one back.
   const highest = [...printings].reverse().find((p) => p.num !== source?.num && countOf(p.num) > 0);
 
+  /**
+   * Where a copy comes from when it is moved to `printing`: the source printing while it
+   * has a copy, else the highest other printing that does. So a card already moved to
+   * Hyperspace can go straight to Foil, without being sent back to Normal first.
+   */
+  function donorFor(printing: Printing): Printing | undefined {
+    if (source && source.num !== printing.num && sourceCount > 0) return source;
+    return [...printings].reverse().find((p) => p.num !== printing.num && countOf(p.num) > 0);
+  }
+
   function allocate(printing: Printing, back: boolean) {
     if (!source) return;
     if (printing.num === source.num) {
       if (highest) void moveCopy(ref, highest, source);
       return;
     }
-    void (back ? moveCopy(ref, printing, source) : moveCopy(ref, source, printing));
+    if (back) {
+      void moveCopy(ref, printing, source);
+      return;
+    }
+    const donor = donorFor(printing);
+    if (donor) void moveCopy(ref, donor, printing);
   }
 
   return {
@@ -783,6 +798,7 @@ function useCardModel(batchId: string, lines: IntakeLine[], set: LoadedSet | und
     total,
     sourceCount,
     highest,
+    donorFor,
     allocate,
     mixed: total !== sourceCount,
   };
@@ -915,7 +931,7 @@ function StepButton({ model, delta }: { model: CardModel; delta: 1 | -1 }) {
 
 /** The allocation buttons: [count / printing], one per printing the card has. */
 function PrintingButtons({ model, large = false }: { model: CardModel; large?: boolean }) {
-  const { name, printings, source, countOf, sourceCount, highest, allocate } = model;
+  const { name, printings, source, countOf, highest, donorFor, allocate } = model;
   return (
     <span
       className={large ? `${styles.alloc} ${styles.allocLarge}` : styles.alloc}
@@ -926,6 +942,7 @@ function PrintingButtons({ model, large = false }: { model: CardModel; large?: b
         const count = countOf(printing.num);
         const isSource = printing.num === source?.num;
         const label = variantLabel(printing.variant);
+        const donor = donorFor(printing);
         return (
           <button
             key={printing.num}
@@ -936,14 +953,14 @@ function PrintingButtons({ model, large = false }: { model: CardModel; large?: b
             aria-label={
               isSource
                 ? `${label}: ${count}. Move one back`
-                : `${label}: ${count}. Move one from ${variantLabel(source!.variant)}`
+                : `${label}: ${count}. Move one from ${donor ? variantLabel(donor.variant) : 'elsewhere'}`
             }
             title={
               isSource
                 ? `${label} · ${printing.num} — click: move one back, highest printing first`
-                : `${label} · ${printing.num} — click: one from ${variantLabel(source!.variant)}; Shift-click or right-click: one back`
+                : `${label} · ${printing.num} — click: one from ${donor ? variantLabel(donor.variant) : 'another printing'}; Shift-click or right-click: one back`
             }
-            disabled={isSource ? !highest : sourceCount === 0 && count === 0}
+            disabled={isSource ? !highest : !donor && count === 0}
             onClick={(event) => allocate(printing, event.shiftKey)}
             onContextMenu={(event) => {
               event.preventDefault();

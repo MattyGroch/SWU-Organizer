@@ -578,4 +578,26 @@ describe('Intake: adding a card by name', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Remove all' }));
     await waitFor(async () => expect(await db.owned.count()).toBe(0));
   });
+
+  it('switches a single copy straight from one printing to another, with no step back', async () => {
+    renderRouted();
+    await userEvent.type(await screen.findByRole('combobox', { name: /Search cards/ }), 'surgical');
+    await userEvent.click(await screen.findByRole('option', { name: /2-1B Surgical Droid/ }));
+
+    const group = await screen.findByRole('group', { name: 'Printings of 2-1B Surgical Droid' });
+    await userEvent.click(within(group).getByRole('button', { name: /^Hyperspace: 0/ }));
+    await waitFor(async () =>
+      expect((await db.intakeLines.toArray()).map((l) => [l.variant, l.count])).toContainEqual([
+        'hyperspace',
+        1,
+      ]),
+    );
+
+    // Normal now holds nothing; Foil is still one click, not "back to Normal" first.
+    await userEvent.click(within(group).getByRole('button', { name: /^Foil: 0/ }));
+    await waitFor(async () => {
+      const lines = (await db.intakeLines.toArray()).filter((l) => l.count > 0);
+      expect(lines.map((l) => [l.variant, l.count])).toEqual([['foil', 1]]);
+    });
+  });
 });
