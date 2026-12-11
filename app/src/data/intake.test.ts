@@ -250,6 +250,33 @@ describe('scanned cards', () => {
     expect(await database.intakeBatches.count()).toBe(0);
   });
 
+  it('commits a by-hand batch as unhoused copies, never spilling them to bulk', async () => {
+    await database.owned.bulkPut([
+      {
+        id: 'SOR:033',
+        setKey: 'SOR',
+        base: 33,
+        num: '033',
+        variant: 'normal',
+        count: 3,
+        updatedAt: 1,
+      },
+    ]);
+    const byHand = await queueScan(trooper, { database, kind: 'manual' });
+    await commitBatch(byHand.batchId, { database, quotaOf: () => 3 });
+    const row = await database.owned.get('SOR:033');
+    expect(row).toMatchObject({ count: 4, unhoused: 1 });
+    expect(row?.bulk).toBeUndefined();
+  });
+
+  it('still files a scanned batch straight into the binder', async () => {
+    const scanned = await queueScan(trooper, { database });
+    await commitBatch(scanned.batchId, { database });
+    const row = await database.owned.get('SOR:033');
+    expect(row).toMatchObject({ count: 1 });
+    expect(row?.unhoused).toBeUndefined();
+  });
+
   it('can be taken back one scan at a time, leaving nothing empty behind', async () => {
     const a = await queueScan(trooper, { database });
     const b = await queueScan(trooper, { database });

@@ -386,6 +386,22 @@ function withLines(
   return [...byId.values()];
 }
 
+/** `rows` with each line's copies marked unhoused: owned, but not filed anywhere yet. */
+function withUnhoused(
+  rows: readonly OwnedPrinting[],
+  lines: readonly IntakeLine[],
+): OwnedPrinting[] {
+  const added = new Map<string, number>();
+  for (const line of lines) {
+    const id = printingId(line.setKey, line.num);
+    added.set(id, (added.get(id) ?? 0) + line.count);
+  }
+  return rows.map((row) => {
+    const n = added.get(row.id);
+    return n ? { ...row, unhoused: (row.unhoused ?? 0) + n } : row;
+  });
+}
+
 /**
  * What committing a scanned card's lines would send to the bulk box, per printing — for
  * showing before the batch is added.
@@ -518,7 +534,10 @@ export async function commitBatch(
       for (const ofCard of cards.values()) {
         const { setKey, base } = ofCard[0]!;
         const rows = await database.owned.where({ setKey, base }).toArray();
-        await database.owned.bulkPut(withLines(rows, ofCard, now));
+        const next = withLines(rows, ofCard, now);
+        // Cards looked up by hand have no stack to be put away from: they are owned, in
+        // no home yet, and wait on Intake to be put away (see `putAway`).
+        await database.owned.bulkPut(batch.kind === 'manual' ? withUnhoused(next, ofCard) : next);
         touched.add(setKey);
         for (const line of ofCard) copies += line.count;
       }
@@ -555,7 +574,7 @@ export async function commitBatch(
         }
       }
 
-      if (quotaOf) {
+      if (quotaOf && batch.kind !== 'manual') {
         const keys = [...cards.values()].map((ofCard) => ofCard[0]!);
         toBulk = await spillCards(database, keys, quotaOf, now);
       }

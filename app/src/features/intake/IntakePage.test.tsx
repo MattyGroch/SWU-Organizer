@@ -15,6 +15,8 @@ import { writeDeckLibrary } from '~/data/deckLibrary';
 import { queueScan } from '~/data/intake';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
 
+import { ToastProvider } from '~/ui/Toasts';
+
 import { IntakePage } from './IntakePage';
 
 const sor = toLoadedSet(
@@ -452,7 +454,11 @@ describe('Intake: adding a card by name', () => {
     const intake = createRoute({
       getParentRoute: () => root,
       path: '/intake',
-      component: () => <IntakePage sets={sets} />,
+      component: () => (
+        <ToastProvider>
+          <IntakePage sets={sets} />
+        </ToastProvider>
+      ),
     });
     render(
       <RouterProvider
@@ -486,7 +492,47 @@ describe('Intake: adding a card by name', () => {
     await userEvent.type(await screen.findByRole('combobox', { name: /Search cards/ }), 'surgical');
     await userEvent.click(await screen.findByRole('option', { name: /2-1B Surgical Droid/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Add 1 card to collection' }));
-    await waitFor(async () => expect(await db.owned.get('SOR:059')).toMatchObject({ count: 1 }));
+    await waitFor(async () =>
+      expect(await db.owned.get('SOR:059')).toMatchObject({ count: 1, unhoused: 1 }),
+    );
     await waitFor(async () => expect(await db.intakeBatches.count()).toBe(0));
+  });
+
+  it('puts every unhoused card away at once, and undoes the lot', async () => {
+    await db.owned.bulkPut([
+      {
+        id: 'SOR:059',
+        setKey: 'SOR',
+        base: 59,
+        num: '059',
+        variant: 'normal',
+        count: 1,
+        unhoused: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'SOR:033',
+        setKey: 'SOR',
+        base: 33,
+        num: '033',
+        variant: 'normal',
+        count: 1,
+        unhoused: 1,
+        updatedAt: 1,
+      },
+    ]);
+    await rebuildLedger();
+    renderRouted();
+    await userEvent.click(await screen.findByRole('button', { name: 'Put all away' }));
+    await waitFor(async () => {
+      const rows = await db.owned.toArray();
+      expect(rows.every((r) => !r.unhoused)).toBe(true);
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(async () => {
+      const rows = await db.owned.toArray();
+      expect(rows.every((r) => r.unhoused === 1)).toBe(true);
+    });
   });
 });
