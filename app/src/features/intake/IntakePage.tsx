@@ -8,7 +8,7 @@ import { addDeckCopies } from '~/data/addMissing';
 import { printingFor } from '~/data/inventory';
 import { rebuildLedger } from '~/data/ledger';
 import { restoreCard } from '~/data/pocket';
-import { planPutAway, putAway, type PutAway as PutAwayResult } from '~/data/unhoused';
+import { dropUnhoused, planPutAway, putAway, type PutAway as PutAwayResult } from '~/data/unhoused';
 import type { HomePlan } from '~/domain/homePlan';
 import { quotaForCard } from '~/domain/ownership';
 import {
@@ -308,6 +308,30 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
     }
   }
 
+  async function drop(n?: number) {
+    setBusy(true);
+    try {
+      const result = await dropUnhoused(row, n);
+      if (!result) return;
+      await rebuildLedger();
+      showToast({
+        tone: 'success',
+        message: `Removed ${result.removed} ${result.removed === 1 ? 'copy' : 'copies'} of ${card?.name ?? `#${row.base}`} (${variantLabel(row.variant)}) from your collection.`,
+        action: {
+          label: 'Undo',
+          onAction: async () => {
+            await restoreCard(result.before);
+            await rebuildLedger();
+          },
+        },
+      });
+    } catch {
+      showToast({ tone: 'danger', message: 'Could not remove that card.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const label = !plan
     ? 'Put away'
     : plan.binder === 0
@@ -342,6 +366,25 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
             onClick={() => void put('bulk')}
           >
             Bulk box instead
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.action}
+          disabled={busy}
+          title="Not really yours (a miscount, or already in your inventory): take it out of the collection"
+          onClick={() => void drop(row.count > 1 ? 1 : undefined)}
+        >
+          {row.count > 1 ? 'Remove one' : 'Remove'}
+        </button>
+        {row.count > 1 && (
+          <button
+            type="button"
+            className={styles.action}
+            disabled={busy}
+            onClick={() => void drop()}
+          >
+            Remove all
           </button>
         )}
       </span>

@@ -535,4 +535,47 @@ describe('Intake: adding a card by name', () => {
       expect(rows.every((r) => r.unhoused === 1)).toBe(true);
     });
   });
+
+  it('removes a card added by mistake from Needs a home, and undoes it', async () => {
+    await db.owned.bulkPut([
+      {
+        id: 'SOR:059',
+        setKey: 'SOR',
+        base: 59,
+        num: '059',
+        variant: 'normal',
+        count: 1,
+        unhoused: 1,
+        updatedAt: 1,
+      },
+    ]);
+    await rebuildLedger();
+    renderRouted();
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(async () => expect(await db.owned.count()).toBe(0));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(async () => expect(await db.owned.get('SOR:059')).toMatchObject({ unhoused: 1 }));
+  });
+
+  it('offers to remove one copy or all of several', async () => {
+    await db.owned.bulkPut([
+      {
+        id: 'SOR:059',
+        setKey: 'SOR',
+        base: 59,
+        num: '059',
+        variant: 'normal',
+        count: 3,
+        unhoused: 3,
+        updatedAt: 1,
+      },
+    ]);
+    await rebuildLedger();
+    renderRouted();
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove one' }));
+    await waitFor(async () => expect((await db.owned.get('SOR:059'))?.count).toBe(2));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove all' }));
+    await waitFor(async () => expect(await db.owned.count()).toBe(0));
+  });
 });

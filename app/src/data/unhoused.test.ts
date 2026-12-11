@@ -7,7 +7,7 @@ import { homesOf, indexOwnership, ownedFor } from '~/domain/ownership';
 import { SwuDatabase, type OwnedPrinting } from './db';
 import { readDeckLibrary, writeDeckLibrary } from './deckLibrary';
 import { restoreCard } from './pocket';
-import { planPutAway, putAway, removeFromBox } from './unhoused';
+import { dropUnhoused, planPutAway, putAway, removeFromBox } from './unhoused';
 
 let database: SwuDatabase;
 
@@ -228,5 +228,40 @@ describe('putAway', () => {
       database,
     );
     expect(await row('SOR:005')).toEqual(own('005', 'normal', 2));
+  });
+});
+
+describe('dropUnhoused', () => {
+  const item = { setKey: 'SOR' as const, base: 5, num: '005' };
+
+  it('takes one unhoused copy out of the collection, leaving the filed ones alone', async () => {
+    await database.owned.put(own('005', 'normal', 4, { bulk: 1, unhoused: 2 }));
+    const result = await dropUnhoused(item, 1, database);
+    expect(result?.removed).toBe(1);
+    expect(await row('SOR:005')).toMatchObject({ count: 3, bulk: 1, unhoused: 1 });
+  });
+
+  it('takes them all, and the row goes when nothing is left', async () => {
+    await database.owned.put(own('005', 'normal', 2, { unhoused: 2 }));
+    expect((await dropUnhoused(item, undefined, database))?.removed).toBe(2);
+    expect(await database.owned.get('SOR:005')).toBeUndefined();
+  });
+
+  it('never removes a copy that is filed in the binder or bulk box', async () => {
+    await database.owned.put(own('005', 'normal', 3, { bulk: 1, unhoused: 1 }));
+    expect((await dropUnhoused(item, 5, database))?.removed).toBe(1);
+    expect(await row('SOR:005')).toMatchObject({ count: 2, bulk: 1 });
+    expect((await row('SOR:005')).unhoused).toBeUndefined();
+    // Nothing unhoused any more: nothing more to drop.
+    expect(await dropUnhoused(item, 1, database)).toBeNull();
+    expect(await row('SOR:005')).toMatchObject({ count: 2 });
+  });
+
+  it('can be undone exactly', async () => {
+    const start = own('005', 'normal', 2, { unhoused: 2 });
+    await database.owned.put(start);
+    const result = await dropUnhoused(item, undefined, database);
+    await restoreCard(result!.before, database);
+    expect(await row('SOR:005')).toEqual(start);
   });
 });
