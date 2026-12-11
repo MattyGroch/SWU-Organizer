@@ -632,4 +632,16 @@ describe('Intake: adding a card by name', () => {
     // Still unhoused until the walk-through is finished.
     expect(await db.owned.get('SOR:059')).toMatchObject({ unhoused: 1 });
   });
+
+  it('puts the count between the card and its printings in an Added by hand batch', async () => {
+    renderRouted();
+    await userEvent.type(await screen.findByRole('combobox', { name: /Search cards/ }), 'surgical');
+    await userEvent.click(await screen.findByRole('option', { name: /2-1B Surgical Droid/ }));
+    const table = await screen.findByRole('table', { name: 'Added by hand cards' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    expect(headers.indexOf('Qty')).toBeGreaterThan(headers.indexOf('Card'));
+    expect(headers.indexOf('Qty')).toBeLessThan(headers.indexOf('Printings'));
+  });
 });

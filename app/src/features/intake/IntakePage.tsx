@@ -496,6 +496,8 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
   const [busy, setBusy] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const deckScan = batch.kind === 'deckScan';
+  // Cards looked up by hand are few: the count sits beside the name, ahead of the printings.
+  const qtyFirst = batch.kind === 'manual';
   const scannedDeck = useMemo(
     () => (deckScan ? scannedDeckOf(batch.lines, sets) : null),
     [deckScan, batch.lines, sets],
@@ -590,12 +592,25 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
                 <span className="visually-hidden">Reset</span>
               </th>
               <th scope="col">Card</th>
-              <th scope="col" className={styles.wideOnly}>
-                Printings
-              </th>
-              <th scope="col" className={styles.center}>
-                Qty
-              </th>
+              {qtyFirst ? (
+                <>
+                  <th scope="col" className={styles.center}>
+                    Qty
+                  </th>
+                  <th scope="col" className={styles.wideOnly}>
+                    Printings
+                  </th>
+                </>
+              ) : (
+                <>
+                  <th scope="col" className={styles.wideOnly}>
+                    Printings
+                  </th>
+                  <th scope="col" className={styles.center}>
+                    Qty
+                  </th>
+                </>
+              )}
               <th scope="col">
                 <span className="visually-hidden">Remove</span>
               </th>
@@ -609,6 +624,7 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
                 lines={card.lines}
                 set={sets.get(card.setKey)}
                 previewBulk={batch.kind === 'scan' || batch.kind === 'manual'}
+                qtyFirst={qtyFirst}
               />
             ))}
           </tbody>
@@ -831,16 +847,38 @@ function CardRow({
   lines,
   set,
   previewBulk,
+  qtyFirst,
 }: {
   batchId: string;
   lines: IntakeLine[];
   set: LoadedSet | undefined;
   /** Scanned cards only: a deck's cards go into its box, never to bulk. */
   previewBulk: boolean;
+  /** The count and its buttons between the card and its printings, rather than after. */
+  qtyFirst: boolean;
 }) {
   const model = useCardModel(batchId, lines, set);
   const { ref, setKey, base, card, name, printings, source, countOf, total, mixed } = model;
   const [fixing, setFixing] = useState(false);
+
+  const printingsCell = (
+    <td className={styles.wideOnly}>
+      <PrintingButtons model={model} />
+    </td>
+  );
+  const qtyCell = (
+    <td className={styles.center}>
+      <span className={styles.stepper}>
+        <span className={styles.wideOnly}>
+          <StepButton model={model} delta={-1} />
+        </span>
+        <span className={styles.qty}>{total}</span>
+        <span className={styles.wideOnly}>
+          <StepButton model={model} delta={1} />
+        </span>
+      </span>
+    </td>
+  );
 
   return (
     <tr data-mixed={mixed}>
@@ -867,20 +905,17 @@ function CardRow({
           />
         )}
       </td>
-      <td className={styles.wideOnly}>
-        <PrintingButtons model={model} />
-      </td>
-      <td className={styles.center}>
-        <span className={styles.stepper}>
-          <span className={styles.wideOnly}>
-            <StepButton model={model} delta={-1} />
-          </span>
-          <span className={styles.qty}>{total}</span>
-          <span className={styles.wideOnly}>
-            <StepButton model={model} delta={1} />
-          </span>
-        </span>
-      </td>
+      {qtyFirst ? (
+        <>
+          {qtyCell}
+          {printingsCell}
+        </>
+      ) : (
+        <>
+          {printingsCell}
+          {qtyCell}
+        </>
+      )}
       <td className={styles.rowActions}>
         <button
           type="button"
