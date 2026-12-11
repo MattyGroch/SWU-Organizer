@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { db, writeMeta } from '~/data/db';
-import { queueScan } from '~/data/intake';
+import { commitBatch, queueScan } from '~/data/intake';
 import { logScan, stackCards } from '~/data/stacks';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
 
@@ -372,5 +372,95 @@ describe('PutAwayPage', () => {
     // A Leader's pocket holds one, so the second Krennic joins the scout in the bulk box.
     expect(await screen.findByText(/Step 1 of 7/)).toBeInTheDocument();
     expect((await stackCards(stackId)).map((c) => c.base)).toEqual([80, 59, 1, 1]);
+  });
+
+  describe('with the scans already added to the collection', () => {
+    /** The batch was added in Intake first: the copies are owned, in no home yet. */
+    const scanAndAdd = async () => {
+      const stackId = await scanStack();
+      for (const batch of await db.intakeBatches.toArray()) await commitBatch(batch.id);
+      return stackId;
+    };
+    const unhousedOf = async () =>
+      (await db.owned.toArray())
+        .filter((r) => r.unhoused)
+        .map((r) => `${r.num}×${r.unhoused}`)
+        .sort();
+
+    it('lands them unhoused, and finishing the walk files them', async () => {
+      await writeMeta(db, 'putAway:pace', '0');
+      const stackId = await scanAndAdd();
+      expect(await unhousedOf()).toEqual(['001×1', '059×1', '080×1']);
+      renderPage(stackId);
+      await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Done' }, { timeout: 4000 }));
+      // Nothing is left to add: the walk just finishes.
+      await userEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+      await waitFor(async () => expect(await db.stacks.count()).toBe(0));
+      expect(await unhousedOf()).toEqual([]);
+      expect((await db.owned.toArray()).reduce((sum, r) => sum + r.count, 0)).toBe(3);
+    });
+
+    it('files only this stack’s copies, leaving other unhoused cards waiting', async () => {
+      await writeMeta(db, 'putAway:pace', '0');
+      const stackId = await scanAndAdd();
+      await db.owned.put({
+        id: 'SOR:033',
+        setKey: 'SOR',
+        base: 33,
+        num: '033',
+        variant: 'normal',
+        count: 1,
+        unhoused: 1,
+        updatedAt: 1,
+      });
+      renderPage(stackId);
+      await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Done' }, { timeout: 4000 }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+      await waitFor(async () => expect(await db.stacks.count()).toBe(0));
+      expect(await unhousedOf()).toEqual(['033×1']);
+    });
+
+    it('swaps the wrong unhoused copy for the right one, without a stray batch', async () => {
+      await writeMeta(db, 'putAway:pace', '10');
+      const stackId = await scanAndAdd();
+      renderPage(stackId);
+      await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+      await waitFor(() => expect(spoken.at(-1)).toBe('Pile 1. Krennic'));
+      await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      await nextTo(3, 7);
+      await waitFor(() => expect(spoken.at(-1)).toBe('Pile 2. Nameless Scout'));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Wrong card?' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Hyperspace' }));
+      await waitFor(async () => expect(await unhousedOf()).toEqual(['001×1', '059×1', '300×1']));
+      expect(await db.owned.get('SOR:080')).toBeUndefined();
+      expect(await db.intakeBatches.count()).toBe(0);
+    });
+
+    it('removes a card that isn’t in the stack from the collection too', async () => {
+      await writeMeta(db, 'putAway:pace', '10');
+      const stackId = await scanAndAdd();
+      renderPage(stackId);
+      await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+      await waitFor(() => expect(spoken.at(-1)).toBe('Pile 1. Krennic'));
+      await userEvent.click(screen.getByRole('button', { name: 'Wrong card?' }));
+      await userEvent.click(screen.getByRole('button', { name: /It isn’t here/ }));
+      await waitFor(async () => expect(await unhousedOf()).toEqual(['059×1', '080×1']));
+      expect(await db.owned.get('SOR:001')).toBeUndefined();
+    });
+
+    it('records a copy the scanner missed as another unhoused copy', async () => {
+      await writeMeta(db, 'putAway:pace', '10');
+      const stackId = await scanAndAdd();
+      renderPage(stackId);
+      await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+      await waitFor(() => expect(spoken.at(-1)).toBe('Pile 1. Krennic'));
+      await userEvent.click(screen.getByRole('button', { name: 'Wrong card?' }));
+      await userEvent.click(screen.getByRole('button', { name: /There’s another copy/ }));
+      await waitFor(async () => expect(await unhousedOf()).toEqual(['001×2', '059×1', '080×1']));
+      expect(await db.intakeBatches.count()).toBe(0);
+    });
   });
 });

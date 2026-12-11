@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useHiddenSets } from '~/data/binderSettings';
 import { db, readMeta, writeMeta, type StackCardRow, type StackRow } from '~/data/db';
-import { commitBatch, unqueuePrinting } from '~/data/intake';
+import { commitBatch, hasOpenScanBatch, unqueuePrinting } from '~/data/intake';
+import { rebuildLedger } from '~/data/ledger';
 import {
   addMissedCopy,
   dismissStack,
@@ -16,6 +17,7 @@ import {
 } from '~/data/stacks';
 import { pageSide } from '~/domain/binder';
 import { variantLabel, type CatalogCard, type LoadedSet } from '~/domain/catalog';
+import { dropUnhoused, houseCopies, type Housed } from '~/data/unhoused';
 import { quotaForCard } from '~/domain/ownership';
 import {
   PILES_PER_SORTER,
@@ -32,7 +34,12 @@ import {
 } from '~/domain/putAway';
 import type { SetKey } from '~/domain/types';
 import { CardArt } from '~/features/binder/CardArt';
-import { stackEntry, usePlaceScan, type Printing } from '~/features/scan/usePlaceScan';
+import {
+  stackEntry,
+  usePlaceCommitted,
+  usePlaceScan,
+  type Printing,
+} from '~/features/scan/usePlaceScan';
 import { Checkbox } from '~/ui/Checkbox';
 import { SaberBar } from '~/ui/SaberBar';
 import { useToast } from '~/ui/toastContext';
@@ -228,6 +235,7 @@ function Walk({
   const [fixing, setFixing] = useState<StackCardInput | null>(null);
   useWakeLock(playing && Boolean(step));
   const place = usePlaceScan(sets);
+  const placeCommitted = usePlaceCommitted(sets);
   const showToast = useToast();
 
   const go = useCallback(
@@ -283,9 +291,24 @@ function Walk({
   const setPace = (seconds: number) =>
     void writeMeta(db, PACE_KEY, String(Math.max(PACE_STEP, Math.min(MAX_PACE, seconds))));
 
-  async function finish() {
+  const quotaOf = (setKey: SetKey, base: number) => {
+    const card = sets.get(setKey)?.cardsByBase.get(base);
+    return card ? quotaForCard(card) : Infinity;
+  };
+
+  /**
+   * Ends the stack. Its cards are filed now, so any that are already owned but unhoused
+   * (the batch was added before or during the walk-through) are put away: this stack's
+   * copies only, not other unhoused cards. Cards still queued in Intake are put away
+   * there once they are added.
+   */
+  async function finish(): Promise<Housed | null> {
+    const cards = (await stackCards(stack.id)).filter((c) => c.fate !== 'unsure');
+    const housed = await houseCopies(cards, quotaOf);
+    await rebuildLedger();
     await dismissStack(stack.id);
     void navigate({ to: '/intake' });
+    return housed;
   }
 
   // At the end, the scanned cards can go straight into the collection — unless other
@@ -297,24 +320,19 @@ function Walk({
   async function addAndFinish(batchIds: readonly string[]) {
     setAdding(true);
     try {
-      const quotaOf = (setKey: SetKey, base: number) => {
-        const card = sets.get(setKey)?.cardsByBase.get(base);
-        return card ? quotaForCard(card) : Infinity;
-      };
       let copies = 0;
-      let toBulk = 0;
       for (const id of batchIds) {
-        const report = await commitBatch(id, { quotaOf });
+        const report = await commitBatch(id);
         copies += report.copies;
-        toBulk += report.toBulk;
       }
+      const housed = await finish();
+      const toBulk = housed?.bulk ?? 0;
       showToast({
         tone: 'success',
         message:
           `Added ${copies} ${copies === 1 ? 'card' : 'cards'} to your collection.` +
           (toBulk ? ` ${toBulk} ${toBulk === 1 ? 'copy goes' : 'copies go'} to the bulk box.` : ''),
       });
-      await finish();
     } catch (error) {
       setAdding(false);
       showToast({
@@ -339,15 +357,30 @@ function Walk({
           message: `Couldn’t fix that card: ${error instanceof Error ? error.message : String(error)}`,
         }),
       );
-  const entryFor = async (printing: Printing) => {
-    const { room } = await place(printing);
+  /**
+   * Takes a scanned card's copy back out of where its batch put it: the queue in Intake
+   * or, when the batch was already added, the collection (an unhoused copy, since this
+   * stack is not filed yet). True when it was already in the collection. A scan the
+   * scanner wasn't sure of was never counted.
+   */
+  const takeBack = async (card: StackCardInput): Promise<boolean> => {
+    if (card.fate === 'unsure') return false;
+    if (await unqueuePrinting(card)) return false;
+    if (await dropUnhoused(card, 1)) return true;
+    throw new Error(
+      'That copy is already filed away, so it can’t be changed from here. Fix it in the binder or bulk box.',
+    );
+  };
+  /** Counts the printing a card really is: queued in Intake, or owned if already added. */
+  const entryFor = async (printing: Printing, committed = false) => {
+    const room = committed ? await placeCommitted(printing) : (await place(printing)).room;
     return stackEntry({ chosen: printing, question: null, room }, sets.get(printing.setKey));
   };
   const fixes = (card: StackCardInput) => ({
     onCorrect: (printing: Printing) =>
       fixed(async () => {
-        if (card.fate !== 'unsure') await unqueuePrinting(card);
-        const entry = await entryFor(printing);
+        const committed = await takeBack(card);
+        const entry = await entryFor(printing, committed);
         // Being filed, binder open: the card in hand is filed now, as what it really is.
         const now = step?.kind === 'file' && !step.fromSide && step.card.id === card.id;
         await pullCard(stack.id, card.id, index, entry, { now });
@@ -360,14 +393,19 @@ function Walk({
     onMissedCopy: () =>
       fixed(async () => {
         const { setKey, base, num, variant } = card;
-        await addMissedCopy(stack.id, await entryFor({ setKey, base, num, variant }));
-        return 'Added to Intake. Put the extra copy to one side: it’s handled at the end.';
+        const committed = !(await hasOpenScanBatch());
+        await addMissedCopy(stack.id, await entryFor({ setKey, base, num, variant }, committed));
+        return committed
+          ? 'Added to your collection. Put the extra copy to one side: it’s filed at the end.'
+          : 'Added to Intake. Put the extra copy to one side: it’s handled at the end.';
       }),
     onRemove: () =>
       fixed(async () => {
-        if (card.fate !== 'unsure') await unqueuePrinting(card);
+        const committed = await takeBack(card);
         await pullCard(stack.id, card.id, index, null);
-        return 'Removed from the stack and from Intake.';
+        return committed
+          ? 'Removed from the stack and from your collection.'
+          : 'Removed from the stack and from Intake.';
       }),
   });
 

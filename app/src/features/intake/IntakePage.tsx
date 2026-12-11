@@ -516,10 +516,10 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
       const toBulk = report.toBulk
         ? ` ${report.toBulk} ${report.toBulk === 1 ? 'copy goes' : 'copies go'} to the bulk box.`
         : '';
-      if (batch.kind === 'manual') {
+      if (batch.kind === 'manual' || batch.kind === 'scan') {
         showToast({
           tone: 'success',
-          message: `Added ${report.copies} ${report.copies === 1 ? 'card' : 'cards'}. Put ${report.copies === 1 ? 'it' : 'them'} away under “Needs a home”.`,
+          message: `Added ${report.copies} ${report.copies === 1 ? 'card' : 'cards'}. ${batch.kind === 'scan' ? 'Put them away with the stack, or under “Needs a home”.' : `Put ${report.copies === 1 ? 'it' : 'them'} away under “Needs a home”.`}`,
         });
         return;
       }

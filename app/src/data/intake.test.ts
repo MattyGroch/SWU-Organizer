@@ -6,6 +6,7 @@ import type { SavedDeck } from '~/domain/decks';
 
 import { SwuDatabase } from './db';
 import { logScan } from './stacks';
+import { houseCopies } from './unhoused';
 import { readDeckLibrary, writeDeckLibraryQuietly } from './deckLibrary';
 import {
   adjustCardCount,
@@ -269,12 +270,10 @@ describe('scanned cards', () => {
     expect(row?.bulk).toBeUndefined();
   });
 
-  it('still files a scanned batch straight into the binder', async () => {
+  it('lands a scanned batch unhoused, to be filed when its stack is put away', async () => {
     const scanned = await queueScan(trooper, { database });
-    await commitBatch(scanned.batchId, { database });
-    const row = await database.owned.get('SOR:033');
-    expect(row).toMatchObject({ count: 1 });
-    expect(row?.unhoused).toBeUndefined();
+    await commitBatch(scanned.batchId, { database, quotaOf: () => 3 });
+    expect(await database.owned.get('SOR:033')).toMatchObject({ count: 1, unhoused: 1 });
   });
 
   it('can be taken back one scan at a time, leaving nothing empty behind', async () => {
@@ -302,11 +301,6 @@ describe('scanned cards', () => {
     expect(await unqueuePrinting(trooper, database)).toBe(false);
   });
 
-  it('commit straight into the binder, like any batch', async () => {
-    const { batchId } = await queueScan(trooper, { database });
-    await commitBatch(batchId, { database });
-    expect((await database.owned.get('SOR:033'))?.count).toBe(1);
-  });
   const own = (num: string, variant: 'normal' | 'hyperspace', count: number, bulk?: number) =>
     database.owned.put({
       id: `SOR:${num}`,
@@ -335,15 +329,17 @@ describe('scanned cards', () => {
   it('a copy for a full pocket is kept, in the bulk box', async () => {
     await own('033', 'normal', 3);
     const { batchId } = await queueScan(trooper, { database });
-    const report = await commitBatch(batchId, { database, quotaOf });
-    expect(report).toMatchObject({ copies: 1, toBulk: 1 });
+    expect(await commitBatch(batchId, { database })).toMatchObject({ copies: 1 });
+    const housed = await houseCopies([trooper], quotaOf, database);
+    expect(housed).toEqual({ binder: 0, bulk: 1 });
     expect(await row('033')).toEqual([4, 1]);
   });
 
   it('a better printing bumps the weakest binder copy to bulk', async () => {
     await own('033', 'normal', 3);
     const { batchId } = await queueScan(hyper, { database });
-    await commitBatch(batchId, { database, quotaOf });
+    await commitBatch(batchId, { database });
+    await houseCopies([hyper], quotaOf, database);
     expect(await row('033')).toEqual([3, 1]);
     expect(await row('298')).toEqual([1, 0]);
   });
@@ -351,7 +347,8 @@ describe('scanned cards', () => {
   it('copies already in bulk stay there and never refill the pocket', async () => {
     await own('033', 'normal', 3, 3);
     const { batchId } = await queueScan(trooper, { database });
-    await commitBatch(batchId, { database, quotaOf });
+    await commitBatch(batchId, { database });
+    await houseCopies([trooper], quotaOf, database);
     expect(await row('033')).toEqual([4, 3]);
   });
 
@@ -365,7 +362,8 @@ describe('scanned cards', () => {
       database,
     );
     const { batchId } = await queueScan(trooper, { database });
-    await commitBatch(batchId, { database, quotaOf });
+    await commitBatch(batchId, { database });
+    await houseCopies([trooper], quotaOf, database);
     expect(await row('033')).toEqual([4, 0]);
   });
 

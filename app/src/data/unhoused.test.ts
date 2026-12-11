@@ -7,7 +7,14 @@ import { homesOf, indexOwnership, ownedFor } from '~/domain/ownership';
 import { SwuDatabase, type OwnedPrinting } from './db';
 import { readDeckLibrary, writeDeckLibrary } from './deckLibrary';
 import { restoreCard } from './pocket';
-import { dropUnhoused, planPutAway, putAway, removeFromBox } from './unhoused';
+import {
+  addUnhousedCopy,
+  dropUnhoused,
+  houseCopies,
+  planPutAway,
+  putAway,
+  removeFromBox,
+} from './unhoused';
 
 let database: SwuDatabase;
 
@@ -263,5 +270,33 @@ describe('dropUnhoused', () => {
     const result = await dropUnhoused(item, undefined, database);
     await restoreCard(result!.before, database);
     expect(await row('SOR:005')).toEqual(start);
+  });
+});
+
+describe('houseCopies and addUnhousedCopy', () => {
+  const item = { setKey: 'SOR' as const, base: 5, num: '005', variant: 'normal' as const };
+
+  it('records a copy that has arrived but has no home yet', async () => {
+    await addUnhousedCopy(item, database);
+    await addUnhousedCopy(item, database);
+    expect(await row('SOR:005')).toMatchObject({ count: 2, unhoused: 2 });
+  });
+
+  it('puts away only as many copies as the stack holds', async () => {
+    await database.owned.put(own('005', 'normal', 3, { unhoused: 3 }));
+    const housed = await houseCopies([item, item], () => 5, database);
+    expect(housed).toEqual({ binder: 2, bulk: 0 });
+    expect(await row('SOR:005')).toMatchObject({ count: 3, unhoused: 1 });
+  });
+
+  it('counts copies sent to the bulk box and ones bumped there', async () => {
+    await database.owned.put(own('005', 'normal', 3, { unhoused: 1 }));
+    expect(await houseCopies([item], () => 2, database)).toEqual({ binder: 0, bulk: 1 });
+    expect(await row('SOR:005')).toMatchObject({ count: 3, bulk: 1 });
+  });
+
+  it('skips a printing with nothing unhoused', async () => {
+    await database.owned.put(own('005', 'normal', 2));
+    expect(await houseCopies([item], () => 3, database)).toEqual({ binder: 0, bulk: 0 });
   });
 });

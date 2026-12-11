@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { queuedPocket, queueScan, type ScanReceipt } from '~/data/intake';
+import { addUnhousedCopy } from '~/data/unhoused';
 import type { ScanEntry } from '~/data/stacks';
 import type { LoadedSet, VariantSlug } from '~/domain/catalog';
 import { pocketRoom, type PocketRoom, quotaForCard } from '~/domain/ownership';
@@ -36,6 +37,33 @@ export function usePlaceScan(
         printing.variant,
       );
       return { receipt: await queueScan(printing), room: room.kind === 'room' ? null : room };
+    },
+    [sets],
+  );
+}
+
+/**
+ * Like `usePlaceScan`, for a card found after its batch was already added to the
+ * collection: the copy is recorded as owned but unhoused instead of being queued, and is
+ * filed when the stack is finished. Returns the pocket room it found.
+ */
+export function usePlaceCommitted(
+  sets: Map<SetKey, LoadedSet>,
+): (printing: Printing) => Promise<PocketRoom | null> {
+  return useCallback(
+    async (printing: Printing): Promise<PocketRoom | null> => {
+      const card = sets.get(printing.setKey)?.byNumber.get(printing.base);
+      let room: PocketRoom | null = null;
+      if (card) {
+        const found = pocketRoom(
+          await queuedPocket(printing.setKey, printing.base),
+          quotaForCard({ type: card.Type, maxCopies: card.MaxCopies }),
+          printing.variant,
+        );
+        room = found.kind === 'room' ? null : found;
+      }
+      await addUnhousedCopy(printing);
+      return room;
     },
     [sets],
   );
