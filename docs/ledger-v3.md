@@ -1,6 +1,6 @@
 # Ledger and database v3 (design for #253)
 
-Status: **proposal, for Matt to decide.** No code ships with this document.
+Status: **decided with Matt on 2026-12-10** (see "Decisions" at the end). No code ships with this document.
 
 ## Why
 
@@ -32,7 +32,7 @@ One row per **exact printing per home**, with a count:
 
 ```
 ledger { id, setKey, num, home, count, updatedAt }
-home = 'binder' | 'bulk' | 'unhoused' | 'deck:<deckId>'
+home = 'binder' | 'bulk' | 'unhoused' | 'deck:<deckId>:main' | 'deck:<deckId>:side'
 id   = `${setKey}:${num}@${home}`
 ```
 
@@ -50,12 +50,11 @@ Keep `owned` (`count`, `bulk`) as a read model, written by the same transaction 
 - `remove(printing, n)` is the one explicit way to leave the collection (sold or given away), from the Unhoused list only.
 - The rules engine (`pocketRoom`, `spillToBulk`, `quotaForCard`) stays. It **suggests** moves for unhoused copies and applies a bump when you confirm.
 
-### 3. Decks
+### 3. Decks (decided: contents live in the ledger)
 
-Open decision. The deck JSON keeps the recipe (what the list wants). Where deck contents live:
+The deck JSON keeps the recipe (what the list wants). The ledger holds what is physically in the deck's box, in rows `deck:<id>:main` and `deck:<id>:side`, written in the same transaction as the deck's edit. `pulledCards` becomes a cache the checker compares against.
 
-- **A (recommended):** the ledger holds `deck:<id>` rows, written in the same transaction as the deck's edit. `pulledCards` becomes a cache the checker compares against.
-- **B:** `pulledCards` stays the source and the ledger derives from it. Simpler, but it keeps two writers of one fact, the thing we're trying to remove.
+**Main and sideboard are separate homes.** Today a deck's box is one list (`pulledCards`), and the sideboard is only included "if asked" (`deckBuild.ts`). Splitting them lets the donor logic ("Take from other built decks") treat the two differently: **sideboard copies are offered first**, main-deck copies last, and the donor list can show which is which. It also fits sideboards that come and go: a deck without one just has no `:side` rows.
 
 ### 4. Sync
 
@@ -65,24 +64,28 @@ Open decision. The deck JSON keeps the recipe (what the list wants). Where deck 
 
 ### 5. Old clients
 
-Two options.
+**Decided: hard cut.** Matt uses three devices (computer, laptop, phone). Before merging he closes the PWA on each, then reloads it once the new version is deployed. The alternative (dual-write, so old phones keep reading) is dropped.
 
-- **Hard cut (recommended).** Matt has a few devices, and the PWA updates. New clients send `x-swu-schema: 3`. When the server runs with `REQUIRE_SCHEMA=3`, it answers writes to `/api/inventories` and `/api/decks` without that header with `426`. Old phones keep their local data and show a stale sync status until they update. Before turning it on, I'd check how the sync engine handles a `426` (it must keep the queue and not retry destructively).
-- **Dual-write.** New clients also write the v2 projection. Old phones still read. Their writes diverge from the ledger, and reconciling them is the hard part. I'd avoid it.
+- **Hard cut.** New clients send `x-swu-schema: 3`. When the server runs with `REQUIRE_SCHEMA=3`, it answers writes to `/api/inventories` and `/api/decks` without that header with `426`. Old phones keep their local data and show a stale sync status until they update. Before turning it on, I'd check how the sync engine handles a `426` (it must keep the queue and not retry destructively).
 
 ### 6. Migration (Dexie)
 
 A new `version()` builds the ledger from today's data and is safe to run twice (it only runs when the ledger is empty):
 
 - Per owned row, `bulk` becomes a `bulk` row. The remainder becomes `binder`, minus what decks hold.
-- Per built deck, each `pulledCards` ref becomes `deck:<id>` rows. Slug-keyed `variants` resolve to the owned printing of that slug. If several printings share a slug, the first owned one wins and the choice is written to a report.
-- Deck copies with no `owned` backing (the silent-Normal case) are **not** invented silently. They go in a report, and by default are added as owned and held by that deck.
+- Per built deck, each `pulledCards` ref becomes `deck:<id>:main` rows (`:side` for sideboard cards, from the deck's own lists). Slug-keyed `variants` resolve to the owned printing of that slug. 
+- Deck copies with no `owned` backing (the silent-Normal case) are **not** added as owned. They are written as ledger rows flagged `unverified`, kept out of the `owned` totals, and listed in a review list (the #256 list, reworded). Matt checks each one and confirms it ("Add to inventory") or fixes the deck. Nothing counts as owned until he does.
+- Where several printings share a slug, the first owned one is used, and the choice goes in the same review list.
 - Acceptance: for every card, total copies equal the old total, and binder, bulk and deck counts equal what the old derivation gave. The dry run happens on a beta copy of the prod snapshot.
 
 ### 7. Backup and history
 
 - Backup format: `BACKUP_VERSION` 5 adds the ledger. v4 files still import, and build the ledger.
-- A `ledgerLog` of transfers `{at, op, printing, from, to, n, batchId}` gives #247's history and undo for free, since undo is the inverse transfer.
+- A transfer log (`{at, op, printing, from, to, n, batchId}`) waits for #247, once the ledger is done. Because every move is a transfer, adding it later is a small change.
+
+### 8. Adding cards without the camera
+
+The Binder tab loses its write actions, and today the scanner isn't the only way in: the Binder view's search and pockets, the collection import and "Add to collection" on a deck are the others. After the change the first of those is gone, so **Intake gets a search box** (the existing card search, across every set). A chosen card becomes a line in a `manual` Intake batch, with a printing picker, reviewed and committed like a scan batch. Committed copies land in `unhoused`, and the Intake list suggests where each goes. This ships before the Binder goes read-only, so there is never a time without a way to add a one-off card.
 
 ## Staging
 
@@ -90,10 +93,10 @@ Each stage is its own PR on `main` and goes through beta first.
 
 1. **Ledger under the hood.** Table, projection, migration, checker and `data/ledger.ts`; all nine `owned` writers moved onto it. **No UI change**, behaviour identical. Verified by the checker on beta.
 2. **Sync and the schema gate.** The `ledger` resource, server migration v4, and the cut-over.
-3. **Unhoused.** The Intake list and badge read `unhoused`, with the suggestion and undo from #261. Deck minus and taking a deck apart move copies to `unhoused`.
+3. **Unhoused and manual add.** The Intake search box and the Intake list and badge read `unhoused`, with the suggestion and undo from #261. Deck minus and taking a deck apart move copies to `unhoused`.
 4. **Binder read-only,** with an Edit toggle whose removals unhouse.
 5. **Exact printings** in decks and the promo work (#215).
-6. **History and undo** (#247).
+6. **History and undo** (#247), with the transfer log.
 
 #256 and #261 become the small "deck holds a copy you don't have recorded" fix: one "Add to inventory" action. Their suggestion and undo code moves to stage 3.
 
@@ -105,9 +108,9 @@ Each stage is its own PR on `main` and goes through beta first.
 - Try each stage on beta with the prod snapshot, and check the invariant there before a release tag.
 - Each stage is additive until the gate turns on.
 
-## Decisions for Matt
+## Decisions
 
-1. Hard cut or dual-write for old devices? (I recommend the hard cut.)
-2. Deck contents in the ledger (A) or derived (B)? (I recommend A.)
-3. Unmatched deck copies at migration: add as owned (default), or list and hold?
-4. Is a log of every transfer wanted from stage 1, or can it wait for #247?
+1. **Old devices:** hard cut.
+2. **Deck contents:** in the ledger, split into main and sideboard.
+3. **Unmatched deck copies at migration:** flagged `unverified` and reviewed one by one; none counted as owned until confirmed.
+4. **Transfer log:** waits for #247, after the ledger.
