@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { db } from '~/data/db';
 import { readDeckLibrary } from '~/data/deckLibrary';
+import { toRecords } from '~/data/ledger';
 import { variantLabel, type LoadedSet } from '~/domain/catalog';
 import {
   deriveLedger,
@@ -15,7 +16,10 @@ import type { SetKey } from '~/domain/types';
 
 import styles from './LedgerCheckPage.module.css';
 
+type Stored = { rows: number; builtAt: number | null; differs: number };
+
 type Report = {
+  stored: Stored;
   totals: Totals;
   ledger: DerivedLedger;
   drift: Drift[];
@@ -23,9 +27,26 @@ type Report = {
 };
 
 async function buildReport(): Promise<Report> {
-  const [rows, library] = await Promise.all([db.owned.toArray(), readDeckLibrary()]);
+  const [rows, library, saved] = await Promise.all([
+    db.owned.toArray(),
+    readDeckLibrary(),
+    db.ledger.toArray(),
+  ]);
   const ledger = deriveLedger(rows, library);
+  // The stored table should equal a fresh derivation; any row that is missing, extra or
+  // different means it is behind.
+  const fresh = new Map(toRecords(rows, library, 0).map((r) => [r.id, r.count]));
+  const have = new Map(saved.map((r) => [r.id, r.count]));
+  let differs = 0;
+  for (const id of new Set([...fresh.keys(), ...have.keys()])) {
+    if (fresh.get(id) !== have.get(id)) differs += 1;
+  }
   return {
+    stored: {
+      rows: saved.length,
+      builtAt: saved.reduce<number | null>((at, r) => Math.max(at ?? 0, r.updatedAt), null),
+      differs,
+    },
     totals: ledgerTotals(rows, ledger),
     ledger,
     drift: findDrift(rows, library, ledger),
@@ -55,7 +76,7 @@ export function LedgerCheckPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
   if (failed) return <p className={styles.lead}>Could not read the collection.</p>;
   if (!report) return <p className={styles.lead}>Working it out…</p>;
 
-  const { totals, ledger, drift, deckNames } = report;
+  const { totals, ledger, drift, deckNames, stored } = report;
   const accounted = totals.binder + totals.bulk + totals.inDecks;
   const balanced = accounted === totals.owned;
 
@@ -87,6 +108,17 @@ export function LedgerCheckPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
           {balanced
             ? 'Every copy is in exactly one place.'
             : `Out by ${totals.owned - accounted}: some copies are in no place.`}
+        </p>
+      </section>
+
+      <section aria-labelledby="ledger-stored">
+        <h2 id="ledger-stored" className={styles.heading}>
+          Stored ledger
+        </h2>
+        <p className={stored.differs === 0 ? styles.good : styles.bad}>
+          {stored.differs === 0
+            ? `Saved on this device (${stored.rows} rows) and up to date.`
+            : `Saved on this device (${stored.rows} rows), but ${stored.differs} rows are behind. It catches up a moment after a change; check again.`}
         </p>
       </section>
 

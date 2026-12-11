@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 
 import type { VariantSlug } from '~/domain/catalog';
+import type { LedgerHome } from '~/domain/ledgerDerive';
 import type { Pull, StackFate } from '~/domain/putAway';
 import type { SetKey } from '~/domain/types';
 
@@ -43,6 +44,28 @@ export type OwnedPrinting = {
 export type DeckLibraryRow = {
   id: 'library';
   json: string;
+  updatedAt: number;
+};
+
+/**
+ * Where copies live: one row per exact printing per home (docs/ledger-v3.md). For now it is
+ * worked out from `owned` and the deck library and kept up to date after every change, so it
+ * can be dropped and rebuilt at any time without losing anything. A row with `unverified`
+ * is a deck copy the collection has no record of owning; it is not counted as owned.
+ */
+export type LedgerRecord = {
+  /** `${setKey}:${num}@${home}`; `${setKey}:${base}:${variant}!@${home}` when unverified. */
+  id: string;
+  setKey: SetKey;
+  base: number;
+  /** Empty when `unverified`: nobody owns the printing, so its number is not known. */
+  num: string;
+  variant: VariantSlug;
+  home: LedgerHome;
+  count: number;
+  unverified?: true;
+  /** Set for unverified rows, so the deck that holds them can be named. */
+  deckId?: string;
   updatedAt: number;
 };
 
@@ -168,6 +191,7 @@ export class SwuDatabase extends Dexie {
   owned!: EntityTable<OwnedPrinting, 'id'>;
   deckLibrary!: EntityTable<DeckLibraryRow, 'id'>;
   meta!: EntityTable<MetaRow, 'key'>;
+  ledger!: EntityTable<LedgerRecord, 'id'>;
   cardImages!: EntityTable<CardImageRow, 'url'>;
   intakeBatches!: EntityTable<IntakeBatch, 'id'>;
   intakeLines!: EntityTable<IntakeLine, 'id'>;
@@ -198,6 +222,12 @@ export class SwuDatabase extends Dexie {
     this.version(4).stores({
       stacks: 'id, createdAt',
       stackCards: 'id, stackId',
+    });
+
+    // The master ledger: additive, derived from `owned` and the deck library, so an
+    // existing collection is untouched by the upgrade and the table can be rebuilt.
+    this.version(5).stores({
+      ledger: 'id, setKey, [setKey+base], home',
     });
   }
 }
