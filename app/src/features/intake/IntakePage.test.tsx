@@ -287,6 +287,52 @@ describe('Intake: cards that need a home', () => {
     );
   });
 
+  it('adds an unrecorded deck copy to the inventory on request, and the list clears', async () => {
+    await writeDeckLibrary({
+      customDecks: [builtDeck],
+      preconOwnership: {},
+    } as unknown as Parameters<typeof writeDeckLibrary>[0]);
+    renderRouted();
+
+    const section = await screen.findByRole('region', {
+      name: 'Deck copies not in your inventory',
+    });
+    // Nothing is added until you say so.
+    expect(await db.owned.count()).toBe(0);
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Add to inventory' }));
+    await waitFor(async () =>
+      expect(await db.owned.get('SOR:059F')).toMatchObject({ count: 1, variant: 'foil' }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Deck copies not in your inventory' }),
+      ).toBeNull(),
+    );
+    // The deck still holds the copy.
+    const library = JSON.parse((await db.deckLibrary.get('library'))!.json);
+    expect(library.customDecks[0].pulledCards).toHaveLength(1);
+  });
+
+  it('cannot add a printing the catalog does not have', async () => {
+    await writeDeckLibrary({
+      customDecks: [
+        {
+          ...builtDeck,
+          pulledCards: [{ setKey: 'SOR', baseNumber: 59, count: 1, variants: { prestige: 1 } }],
+        },
+      ],
+      preconOwnership: {},
+    } as unknown as Parameters<typeof writeDeckLibrary>[0]);
+    renderRouted();
+
+    const section = await screen.findByRole('region', {
+      name: 'Deck copies not in your inventory',
+    });
+    expect(within(section).getByRole('button', { name: 'Add to inventory' })).toBeDisabled();
+    expect(section.textContent).toMatch(/isn’t in the catalog/);
+  });
+
   it('shows nothing when every deck copy is owned', async () => {
     await db.owned.put({
       id: 'SOR:059F',

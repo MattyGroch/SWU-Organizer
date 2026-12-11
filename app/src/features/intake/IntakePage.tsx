@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { IntakeLine } from '~/data/db';
+import { addDeckCopies } from '~/data/addMissing';
+import { printingFor } from '~/data/inventory';
 import { rebuildLedger } from '~/data/ledger';
 import { restoreCard } from '~/data/pocket';
 import { planPutAway, putAway } from '~/data/unhoused';
@@ -219,7 +221,11 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
   );
 }
 
-/** Copies a built deck holds that the collection has no record of owning. */
+/**
+ * Copies a built deck holds that the collection has no record of owning. Nothing here is
+ * added on its own: each is checked by you, then recorded as owned (it stays in the deck),
+ * or taken out of the deck if it was never really there.
+ */
 function NotInInventory({ orphans, sets }: { orphans: Orphan[]; sets: Map<SetKey, LoadedSet> }) {
   return (
     <section className={styles.orphans} aria-labelledby="not-in-inventory">
@@ -227,20 +233,69 @@ function NotInInventory({ orphans, sets }: { orphans: Orphan[]; sets: Map<SetKey
         Deck copies not in your inventory
       </h2>
       <p className={styles.lead}>
-        These cards are in a deck’s box, but your collection has no record of owning them. When you
-        take the deck apart there is nowhere to put them back.
+        These cards are in a deck’s box, but your collection has no record of owning them. Check
+        each one: if you do own it, add it to your inventory (it stays in the deck). If it isn’t
+        really there, take it out of the deck.
       </p>
-      <ul className={styles.orphanList}>
+      <ul className={styles.homeList}>
         {orphans.map((orphan) => (
-          <li key={`${orphan.deckId}:${orphan.setKey}:${orphan.baseNumber}:${orphan.variant}`}>
-            <strong>{orphan.count}×</strong>{' '}
-            {sets.get(orphan.setKey)?.cardsByBase.get(orphan.baseNumber)?.name ??
-              `#${orphan.baseNumber}`}{' '}
-            ({orphan.setKey}), {variantLabel(orphan.variant)}, in <em>{orphan.deckName}</em>
-          </li>
+          <OrphanItem
+            key={`${orphan.deckId}:${orphan.setKey}:${orphan.baseNumber}:${orphan.variant}`}
+            orphan={orphan}
+            sets={sets}
+          />
         ))}
       </ul>
     </section>
+  );
+}
+
+function OrphanItem({ orphan, sets }: { orphan: Orphan; sets: Map<SetKey, LoadedSet> }) {
+  const showToast = useToast();
+  const [busy, setBusy] = useState(false);
+  const set = sets.get(orphan.setKey);
+  const card = set?.cardsByBase.get(orphan.baseNumber);
+  const name = card?.name ?? `#${orphan.baseNumber}`;
+  const printing = set ? printingFor(set, orphan.baseNumber, orphan.variant) : undefined;
+
+  async function add() {
+    if (!printing) return;
+    setBusy(true);
+    try {
+      const before = await addDeckCopies(orphan.setKey, orphan.baseNumber, printing, orphan.count);
+      showToast({
+        tone: 'success',
+        message: `Added ${orphan.count} ${name} (${variantLabel(orphan.variant)}) to your inventory.`,
+        action: { label: 'Undo', onAction: () => restoreCard(before) },
+      });
+    } catch {
+      showToast({ tone: 'danger', message: `Could not add ${name}.` });
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className={styles.homeRow}>
+      <span className={styles.orphanText}>
+        <span>
+          <strong>{orphan.count}×</strong> {name} ({orphan.setKey}), {variantLabel(orphan.variant)}
+        </span>
+        <span className={styles.orphanAdvice}>
+          in <em>{orphan.deckName}</em>
+          {!printing && ' · this printing isn’t in the catalog, so it can’t be added here'}
+        </span>
+      </span>
+      <span className={styles.orphanActions}>
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={busy || !printing}
+          onClick={() => void add()}
+        >
+          Add to inventory
+        </button>
+      </span>
+    </li>
   );
 }
 
