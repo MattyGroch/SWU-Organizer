@@ -19,6 +19,7 @@ import {
   convertToDeckScan,
   discardBatch,
   moveCopy,
+  queueScan,
   removeCard,
   resetCard,
   scannedDeckRows,
@@ -28,6 +29,7 @@ import {
   artNumber,
   artUrl,
   VARIANTS,
+  toSearchCatalog,
   variantLabel,
   variantShortLabel,
   type LoadedSet,
@@ -36,6 +38,8 @@ import {
 import { deckContentsFromRows, type DeckContentsFailureReason } from '~/domain/deckContents';
 import type { Orphan } from '~/domain/ledger';
 import type { SetKey } from '~/domain/types';
+import type { SearchSuggestion } from '~/domain/search';
+import { CardSearch } from '~/features/search/CardSearch';
 import { StackList } from '~/features/putAway/StackList';
 import { useToast } from '~/ui/toastContext';
 
@@ -78,6 +82,8 @@ export function IntakePage({ sets }: Props) {
         </p>
       </header>
 
+      <AddByHand sets={sets} />
+
       {unhoused.length > 0 && <NeedsAHome rows={unhoused} sets={sets} />}
 
       {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
@@ -100,6 +106,67 @@ export function IntakePage({ sets }: Props) {
         <Batch key={batch.id} batch={batch} sets={sets} />
       ))}
     </div>
+  );
+}
+
+/**
+ * Looking a card up by name or number, for a one-off card with no camera involved. The
+ * card joins the "Added by hand" batch below at its Normal printing, like a deck's cards;
+ * the review is where you say which printing it is, then add the batch.
+ */
+function AddByHand({ sets }: { sets: Map<SetKey, LoadedSet> }) {
+  const showToast = useToast();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const catalogs = useMemo(() => [...sets.values()].map(toSearchCatalog), [sets]);
+  const newest = [...sets.keys()].at(-1) ?? 'SOR';
+
+  async function choose(suggestion: SearchSuggestion) {
+    const printings = sets.get(suggestion.setKey)?.printingsByBase.get(suggestion.baseNumber) ?? [];
+    // A number search that named one printing starts on it; otherwise on the Normal.
+    const named =
+      suggestion.matched && !suggestion.matched.promoSet
+        ? printings.find((p) => Number(p.num) === suggestion.matched!.number)
+        : undefined;
+    const printing = named ?? sourcePrinting(printings);
+    if (!printing) {
+      showToast({ tone: 'danger', message: `${suggestion.name} has no printing to add.` });
+      return;
+    }
+    try {
+      await queueScan(
+        {
+          setKey: suggestion.setKey,
+          base: suggestion.baseNumber,
+          num: printing.num,
+          variant: printing.variant,
+        },
+        { kind: 'manual' },
+      );
+      showToast({
+        tone: 'success',
+        message: `${suggestion.name} added to “Added by hand” below.`,
+      });
+    } catch {
+      showToast({ tone: 'danger', message: `Could not add ${suggestion.name}.` });
+    }
+  }
+
+  return (
+    <section className={styles.orphans} aria-labelledby="add-by-hand">
+      <h2 id="add-by-hand" className={styles.orphansTitle}>
+        Add a card by name
+      </h2>
+      <p className={styles.lead}>
+        Look a card up by title or number. It joins a batch below at its Normal printing; set the
+        printing there, then add the batch to your collection.
+      </p>
+      <CardSearch
+        catalogs={catalogs}
+        currentSetKey={newest}
+        inputRef={inputRef}
+        onChoose={(suggestion) => void choose(suggestion)}
+      />
+    </section>
   );
 }
 
@@ -410,7 +477,7 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
                 batchId={batch.id}
                 lines={card.lines}
                 set={sets.get(card.setKey)}
-                previewBulk={batch.kind === 'scan'}
+                previewBulk={batch.kind === 'scan' || batch.kind === 'manual'}
               />
             ))}
           </tbody>
@@ -514,6 +581,7 @@ const BADGE: Record<BatchWithLines['kind'], string> = {
   deck: 'Deck',
   scan: 'Scanned',
   deckScan: 'Scanned deck',
+  manual: 'By hand',
 };
 
 const SCANNED_DECK_PROBLEM: Record<DeckContentsFailureReason, string> = {

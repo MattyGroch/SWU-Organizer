@@ -147,17 +147,22 @@ export type ScanReceipt = {
 
 type QueuedPrinting = { setKey: SetKey; base: number; num: string; variant: VariantSlug };
 
-/** What the scanner is filling: loose cards for the binder, or one built deck. */
-export type ScanKind = 'scan' | 'deckScan';
+/**
+ * What a queued copy goes into: scanned loose cards, one built deck, or cards looked up by
+ * name (`manual`).
+ */
+export type ScanKind = 'scan' | 'deckScan' | 'manual';
 
 const SCAN_LABEL: Record<ScanKind, string> = {
   scan: 'Scanned cards',
   deckScan: 'Scanned deck',
+  manual: 'Added by hand',
 };
 
 /**
  * Adds one scanned copy to the open "Scanned cards" batch — or, with `kind: 'deckScan'`,
- * the open "Scanned deck" batch — creating the batch on first use. A second copy of the
+ * the open "Scanned deck" batch, or with `kind: 'manual'` the open "Added by hand" batch
+ * — creating the batch on first use. A second copy of the
  * same printing bumps that line's count. Nothing counts as owned until the batch is
  * reviewed and committed — the camera cannot tell foil from non-foil, so that review is
  * where finishes get set. Whether a copy ends up in the binder or the bulk box is settled

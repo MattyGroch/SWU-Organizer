@@ -94,11 +94,12 @@ export type CardImageRow = {
  * and marks that deck built with them in its box. With `missingOnly`, they came from "Add
  * missing" and are only the cards the deck lacked, joining whatever its box already holds. `scan` batches are for the scanner.
  * `deckScan` batches are a built deck run through the scanner: building one saves it as a
- * deck, then commits it like a `deck` batch.
+ * deck, then commits it like a `deck` batch. `manual` batches are cards looked up by name on
+ * Intake, for a one-off card with no camera involved.
  */
 export type IntakeBatch = {
   id: string;
-  kind: 'deck' | 'scan' | 'deckScan';
+  kind: 'deck' | 'scan' | 'deckScan' | 'manual';
   label: string;
   deckId?: string;
   missingOnly?: boolean;

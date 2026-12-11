@@ -438,3 +438,55 @@ describe('Intake: unhoused copies', () => {
     expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull();
   });
 });
+
+describe('Intake: adding a card by name', () => {
+  beforeEach(async () => {
+    await db.open();
+    await db.owned.clear();
+    await db.intakeBatches.clear();
+    await db.intakeLines.clear();
+  });
+
+  const renderRouted = () => {
+    const root = createRootRoute();
+    const intake = createRoute({
+      getParentRoute: () => root,
+      path: '/intake',
+      component: () => <IntakePage sets={sets} />,
+    });
+    render(
+      <RouterProvider
+        router={createRouter({
+          routeTree: root.addChildren([intake]),
+          history: createMemoryHistory({ initialEntries: ['/intake'] }),
+        })}
+      />,
+    );
+  };
+
+  it('looks a card up and queues it at Normal in an "Added by hand" batch', async () => {
+    renderRouted();
+    await userEvent.type(await screen.findByRole('combobox', { name: /Search cards/ }), 'surgical');
+    await userEvent.click(await screen.findByRole('option', { name: /2-1B Surgical Droid/ }));
+
+    await waitFor(async () => {
+      const batches = await db.intakeBatches.toArray();
+      expect(batches.map((b) => [b.kind, b.label])).toEqual([['manual', 'Added by hand']]);
+    });
+    expect((await db.intakeLines.toArray()).map((l) => [l.num, l.variant, l.count])).toEqual([
+      ['059', 'normal', 1],
+    ]);
+    // Nothing counts as owned until the batch is added.
+    expect(await db.owned.count()).toBe(0);
+    expect(await screen.findByRole('table', { name: 'Added by hand cards' })).toBeInTheDocument();
+  });
+
+  it('adds the batch to the collection once reviewed', async () => {
+    renderRouted();
+    await userEvent.type(await screen.findByRole('combobox', { name: /Search cards/ }), 'surgical');
+    await userEvent.click(await screen.findByRole('option', { name: /2-1B Surgical Droid/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add 1 card to collection' }));
+    await waitFor(async () => expect(await db.owned.get('SOR:059')).toMatchObject({ count: 1 }));
+    await waitFor(async () => expect(await db.intakeBatches.count()).toBe(0));
+  });
+});
