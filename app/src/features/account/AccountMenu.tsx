@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { SIGN_IN_URL } from '~/data/sync/account';
 import { CollectionImportDialog } from '~/features/import/CollectionImportDialog';
 import { ShareDialog } from '~/features/share/ShareDialog';
+import { isBetaHost } from '~/ui/isBetaHost';
 
 import styles from './AccountMenu.module.css';
 import { useSync, type SyncView } from './syncContext';
@@ -123,6 +124,11 @@ export function AccountMenu() {
           <div className={styles.dataSection}>
             <p className={styles.sectionLabel}>Your data</p>
             {importButton}
+            {isBetaHost() && (
+              <a className={styles.button} href="/ledger-check">
+                Ledger check
+              </a>
+            )}
             {/* A share link is served from your synced copy, so it needs an account. */}
             {typeof account === 'object' && (
               <button

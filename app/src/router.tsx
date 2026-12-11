@@ -28,6 +28,7 @@ import { isInventoryView, type InventoryView } from '~/features/inventory/views'
 import { NARROW_QUERY } from '~/ui/useNarrow';
 import { DeckEditRoute, DecksRoute, NewDeckRoute } from '~/routes/DecksRoute';
 import { IntakePage } from '~/features/intake/IntakePage';
+import { LedgerCheckPage } from '~/features/ledger/LedgerCheckPage';
 import { PutAwayPage } from '~/features/putAway/PutAwayPage';
 import { ScanPage } from '~/features/scan/ScanPage';
 import { ShareError, ShareLayout } from '~/features/share/ShareShell';
@@ -268,6 +269,21 @@ const intakeRoute = createRoute({
   },
 });
 
+const ledgerCheckRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/ledger-check',
+  loader: async ({ context }) => {
+    const entries = await context.queryClient.ensureQueryData(manifestQuery());
+    await Promise.all(entries.map((entry) => context.queryClient.ensureQueryData(setQuery(entry))));
+    return { entries };
+  },
+  component: function LedgerCheckRouteComponent() {
+    const { entries } = ledgerCheckRoute.useLoaderData();
+    const { queryClient } = ledgerCheckRoute.useRouteContext();
+    return <LedgerCheckPage sets={loadedSets(queryClient, entries)} />;
+  },
+});
+
 const scanRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/scan',
@@ -405,6 +421,7 @@ const routeTree = rootRoute.addChildren([
   newDeckRoute,
   deckEditRoute,
   intakeRoute,
+  ledgerCheckRoute,
   scanRoute,
   putAwayRoute,
   shareRoute.addChildren([shareIndexRoute, shareSetViewRoute, shareBulkRoute, shareStatsRoute]),
