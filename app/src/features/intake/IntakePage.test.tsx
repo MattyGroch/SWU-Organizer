@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { db } from '~/data/db';
+import { rebuildLedger } from '~/data/ledger';
 import { writeDeckLibrary } from '~/data/deckLibrary';
 import { queueScan } from '~/data/intake';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
@@ -265,7 +266,9 @@ describe('Intake: cards that need a home', () => {
     } as unknown as Parameters<typeof writeDeckLibrary>[0]);
     renderRouted();
 
-    const section = await screen.findByRole('region', { name: 'Needs a home' });
+    const section = await screen.findByRole('region', {
+      name: 'Deck copies not in your inventory',
+    });
     expect(section.textContent).toMatch(/1×.*2-1B Surgical Droid.*Foil.*Droid Deck/);
 
     await db.owned.put({
@@ -277,7 +280,11 @@ describe('Intake: cards that need a home', () => {
       count: 1,
       updatedAt: 0,
     });
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Deck copies not in your inventory' }),
+      ).toBeNull(),
+    );
   });
 
   it('shows nothing when every deck copy is owned', async () => {
@@ -294,6 +301,92 @@ describe('Intake: cards that need a home', () => {
       customDecks: [builtDeck],
       preconOwnership: {},
     } as unknown as Parameters<typeof writeDeckLibrary>[0]);
+    renderRouted();
+    await screen.findByText(/Nothing queued/);
+    expect(screen.queryByRole('region', { name: 'Deck copies not in your inventory' })).toBeNull();
+  });
+});
+
+describe('Intake: unhoused copies', () => {
+  beforeEach(async () => {
+    await db.open();
+    await db.owned.clear();
+    await db.ledger.clear();
+    await db.deckLibrary.clear();
+    await db.intakeBatches.clear();
+    await db.intakeLines.clear();
+  });
+
+  const renderRouted = () => {
+    const root = createRootRoute();
+    const intake = createRoute({
+      getParentRoute: () => root,
+      path: '/intake',
+      component: () => <IntakePage sets={sets} />,
+    });
+    render(
+      <RouterProvider
+        router={createRouter({
+          routeTree: root.addChildren([intake]),
+          history: createMemoryHistory({ initialEntries: ['/intake'] }),
+        })}
+      />,
+    );
+  };
+
+  const seed = async (count: number, unhoused: number, bulk?: number) => {
+    await db.owned.put({
+      id: 'SOR:059',
+      setKey: 'SOR',
+      base: 59,
+      num: '059',
+      variant: 'normal',
+      count,
+      unhoused,
+      ...(bulk && { bulk }),
+      updatedAt: 0,
+    });
+    await rebuildLedger(db);
+  };
+
+  it('lists an unhoused copy with the rule’s recommendation, and puts it in the binder', async () => {
+    await seed(2, 1);
+    renderRouted();
+
+    const section = await screen.findByRole('region', { name: 'Needs a home' });
+    expect(section.textContent).toMatch(/1×.*2-1B Surgical Droid.*Normal/);
+    expect(await within(section).findByText('Recommended: 1 to the binder')).toBeInTheDocument();
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Put in binder' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull());
+    const row = await db.owned.get('SOR:059');
+    expect(row?.unhoused).toBeUndefined();
+    expect(row?.count).toBe(2);
+  });
+
+  it('recommends the bulk box when the pocket is full, and sends it there', async () => {
+    await seed(4, 1);
+    renderRouted();
+
+    const section = await screen.findByRole('region', { name: 'Needs a home' });
+    expect(await within(section).findByText('Recommended: 1 to the bulk box')).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'Bulk box instead' })).toBeNull();
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Put in bulk box' }));
+    await waitFor(async () => expect(await db.owned.get('SOR:059')).toMatchObject({ bulk: 1 }));
+  });
+
+  it('lets you send a copy to the bulk box instead of the recommended binder', async () => {
+    await seed(1, 1);
+    renderRouted();
+
+    const section = await screen.findByRole('region', { name: 'Needs a home' });
+    await userEvent.click(await within(section).findByRole('button', { name: 'Bulk box instead' }));
+    await waitFor(async () => expect(await db.owned.get('SOR:059')).toMatchObject({ bulk: 1 }));
+  });
+
+  it('shows nothing when no copy is waiting for a home', async () => {
+    await seed(2, 0);
     renderRouted();
     await screen.findByText(/Nothing queued/);
     expect(screen.queryByRole('region', { name: 'Needs a home' })).toBeNull();

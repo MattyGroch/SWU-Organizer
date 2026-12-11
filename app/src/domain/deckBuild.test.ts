@@ -120,6 +120,18 @@ describe('deckStatus', () => {
     });
   });
 
+  it('counts a copy waiting for a home as owned, not as a card you lack', () => {
+    // Box is short one #33, and that copy is owned but unhoused: it can't be taken until it
+    // is put away, but it is not a missing purchase.
+    const a = deck('a', { constructed: true, pulledCards: [ref(1, 1), ref(19, 1), ref(33, 2)] });
+    const homes = owning({ 1: 1, 19: 1, 33: 2 });
+    expect(deckStatus(a, library(a), homes, (_set, base) => (base === 33 ? 1 : 0))).toMatchObject({
+      missingOwned: 1,
+      missingUnowned: 0,
+    });
+    expect(deckStatus(a, library(a), homes)).toMatchObject({ missingOwned: 0, missingUnowned: 1 });
+  });
+
   it('counts copies held by another built deck as owned', () => {
     const a = deck('a', { constructed: true, pulledCards: [ref(1, 1), ref(19, 1), ref(33, 2)] });
     const b = deck('b', { constructed: true, pulledCards: [ref(33, 1)] });

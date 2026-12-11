@@ -1,5 +1,6 @@
 import { deriveLedger, type OwnedForLedger } from '~/domain/ledgerDerive';
 
+import { notifyLedgerRebuilt } from './changes';
 import { db, type LedgerRecord, type SwuDatabase } from './db';
 import { readLibrary } from './spill';
 
@@ -50,6 +51,12 @@ export async function rebuildLedger(
   database: SwuDatabase = db,
   now = Date.now(),
 ): Promise<RebuildResult> {
+  const result = await rebuildInTransaction(database, now);
+  notifyLedgerRebuilt();
+  return result;
+}
+
+async function rebuildInTransaction(database: SwuDatabase, now: number): Promise<RebuildResult> {
   return database.transaction(
     'rw',
     database.owned,

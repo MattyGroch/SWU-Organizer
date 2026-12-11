@@ -11,6 +11,7 @@ import {
   writeDeckLibrary,
 } from '~/data/deckLibrary';
 import type { QuotaOf } from '~/data/spill';
+import { removeFromBox } from '~/data/unhoused';
 import {
   createSavedDeck,
   emptyDeckLibrary,
@@ -181,11 +182,16 @@ export function useDeckLibrary(precons: PreconCatalogEntry[] = NO_PRECONS) {
       max: number,
       homes: HomeLookup,
     ) => {
+      // A copy taken out stays owned but unhoused until it is put away from Intake.
+      if (delta === -1) {
+        await removeFromBox(deckId, setKey, baseNumber, max, homes, precons);
+        return;
+      }
       await updateWithPrecons((current) =>
         adjustInBox(current, deckId, setKey, baseNumber, delta, max, homes),
       );
     },
-    [updateWithPrecons],
+    [updateWithPrecons, precons],
   );
 
   /**

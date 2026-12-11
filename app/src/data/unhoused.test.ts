@@ -1,0 +1,232 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { DeckLibrary, SavedDeck } from '~/domain/decks';
+import type { HomeLookup } from '~/domain/deckBuild';
+import { homesOf, indexOwnership, ownedFor } from '~/domain/ownership';
+
+import { SwuDatabase, type OwnedPrinting } from './db';
+import { readDeckLibrary, writeDeckLibrary } from './deckLibrary';
+import { restoreCard } from './pocket';
+import { planPutAway, putAway, removeFromBox } from './unhoused';
+
+let database: SwuDatabase;
+
+const own = (
+  num: string,
+  variant: OwnedPrinting['variant'],
+  count: number,
+  extra: Partial<OwnedPrinting> = {},
+): OwnedPrinting => ({
+  id: `SOR:${num}`,
+  setKey: 'SOR',
+  base: 5,
+  num,
+  variant,
+  count,
+  updatedAt: 1,
+  ...extra,
+});
+const ref = (baseNumber: number, count = 1) => ({ setKey: 'SOR', baseNumber, count });
+const deck = (pulled: SavedDeck['pulledCards']): SavedDeck =>
+  ({
+    id: 'd1',
+    name: 'Deck',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    physical: false,
+    copies: 1,
+    sourceText: '',
+    constructed: true,
+    pulledCards: pulled,
+    leader: ref(1),
+    base: ref(2),
+    mainDeck: [ref(5, 3)],
+    sideboard: [],
+  }) as unknown as SavedDeck;
+const library = (...decks: SavedDeck[]): DeckLibrary => ({
+  customDecks: decks,
+  preconOwnership: {},
+});
+
+const homes =
+  (rows: OwnedPrinting[]): HomeLookup =>
+  (_setKey, base) =>
+    homesOf(ownedFor(indexOwnership(rows), base));
+const row = async (id: string) => (await database.owned.get(id))!;
+
+beforeEach(async () => {
+  database = new SwuDatabase(`test-${crypto.randomUUID()}`);
+  await database.open();
+});
+
+describe('removeFromBox (the deck minus button)', () => {
+  it('leaves the copy owned but unhoused, not back in the binder', async () => {
+    const rows = [own('005', 'normal', 3)];
+    await database.owned.bulkPut(rows);
+    await writeDeckLibrary(
+      library(deck([{ setKey: 'SOR', baseNumber: 5, count: 2, variants: { normal: 2 } }])),
+      database,
+    );
+
+    expect(await removeFromBox('d1', 'SOR', 5, 3, homes(rows), [], database)).toBe(true);
+
+    expect(await row('SOR:005')).toMatchObject({ count: 3, unhoused: 1 });
+    expect((await readDeckLibrary(database)).customDecks[0]!.pulledCards).toEqual([
+      expect.objectContaining({ count: 1, variants: { normal: 1 } }),
+    ]);
+  });
+
+  it('takes a bulk-box copy out of the bulk count when it becomes unhoused', async () => {
+    const rows = [own('005', 'normal', 3, { bulk: 1 })];
+    await database.owned.bulkPut(rows);
+    await writeDeckLibrary(
+      library(
+        deck([
+          {
+            setKey: 'SOR',
+            baseNumber: 5,
+            count: 1,
+            variants: { normal: 1 },
+            fromBulk: { normal: 1 },
+          },
+        ]),
+      ),
+      database,
+    );
+
+    expect(await removeFromBox('d1', 'SOR', 5, 3, homes(rows), [], database)).toBe(true);
+
+    const after = await row('SOR:005');
+    expect(after).toMatchObject({ count: 3, unhoused: 1 });
+    expect(after.bulk).toBeUndefined();
+  });
+
+  it('removes a copy nobody owns from the deck without inventing one', async () => {
+    await writeDeckLibrary(
+      library(deck([{ setKey: 'SOR', baseNumber: 5, count: 1, variants: { normal: 1 } }])),
+      database,
+    );
+    expect(await removeFromBox('d1', 'SOR', 5, 3, homes([]), [], database)).toBe(false);
+    expect(await database.owned.count()).toBe(0);
+    expect((await readDeckLibrary(database)).customDecks[0]!.pulledCards).toEqual([]);
+  });
+
+  it('does nothing for a deck that is not built', async () => {
+    const rows = [own('005', 'normal', 3)];
+    await database.owned.bulkPut(rows);
+    await writeDeckLibrary(library({ ...deck([]), constructed: false }), database);
+    expect(await removeFromBox('d1', 'SOR', 5, 3, homes(rows), [], database)).toBe(false);
+    expect(await row('SOR:005')).toMatchObject({ count: 3 });
+  });
+});
+
+describe('putAway', () => {
+  it('puts a copy in the binder when its pocket has room: it just stops being unhoused', async () => {
+    await database.owned.put(own('005', 'normal', 2, { unhoused: 1 }));
+    const result = await putAway(
+      { setKey: 'SOR', base: 5, num: '005', variant: 'normal' },
+      3,
+      undefined,
+      database,
+    );
+    expect(result).toMatchObject({ binder: 1, bulk: 0 });
+    const after = await row('SOR:005');
+    expect(after.unhoused).toBeUndefined();
+    expect(after.bulk).toBeUndefined();
+    expect(after.count).toBe(2);
+  });
+
+  it('sends a copy to the bulk box when the pocket is full of copies as good', async () => {
+    await database.owned.put(own('005', 'normal', 4, { unhoused: 1 }));
+    await putAway(
+      { setKey: 'SOR', base: 5, num: '005', variant: 'normal' },
+      3,
+      undefined,
+      database,
+    );
+    expect(await row('SOR:005')).toMatchObject({ count: 4, bulk: 1 });
+    expect((await row('SOR:005')).unhoused).toBeUndefined();
+  });
+
+  it('bumps the weakest copy to bulk when a better one comes in', async () => {
+    await database.owned.bulkPut([
+      own('005', 'normal', 3),
+      own('324', 'hyperspace', 1, { unhoused: 1 }),
+    ]);
+    const result = await putAway(
+      { setKey: 'SOR', base: 5, num: '324', variant: 'hyperspace' },
+      3,
+      undefined,
+      database,
+    );
+    expect(result).toMatchObject({ binder: 1, bumped: ['normal'] });
+    expect(await row('SOR:005')).toMatchObject({ count: 3, bulk: 1 });
+    expect((await row('SOR:324')).unhoused).toBeUndefined();
+  });
+
+  it('judges several copies one by one, and counts copies out in a deck as out of the pocket', async () => {
+    // Three owned plus two unhoused; one Normal is in a deck, so the pocket holds two.
+    await database.owned.put(own('005', 'normal', 5, { unhoused: 2 }));
+    await writeDeckLibrary(
+      library(deck([{ setKey: 'SOR', baseNumber: 5, count: 1, variants: { normal: 1 } }])),
+      database,
+    );
+    const item = { setKey: 'SOR', base: 5, num: '005', variant: 'normal' } as const;
+    expect(await planPutAway(item, 3, undefined, database)).toEqual({
+      binder: 1,
+      bulk: 1,
+      bumped: [],
+    });
+    await putAway(item, 3, undefined, database);
+    expect(await row('SOR:005')).toMatchObject({ count: 5, bulk: 1 });
+  });
+
+  it('sends everything to the bulk box when asked', async () => {
+    await database.owned.put(own('005', 'normal', 1, { unhoused: 1 }));
+    await putAway({ setKey: 'SOR', base: 5, num: '005', variant: 'normal' }, 3, 'bulk', database);
+    expect(await row('SOR:005')).toMatchObject({ count: 1, bulk: 1 });
+  });
+
+  it('does nothing when no copy is unhoused', async () => {
+    await database.owned.put(own('005', 'normal', 2));
+    expect(
+      await putAway(
+        { setKey: 'SOR', base: 5, num: '005', variant: 'normal' },
+        3,
+        undefined,
+        database,
+      ),
+    ).toBeNull();
+    expect(await row('SOR:005')).toEqual(own('005', 'normal', 2));
+  });
+
+  it('can be undone exactly', async () => {
+    await database.owned.bulkPut([
+      own('005', 'normal', 3),
+      own('324', 'hyperspace', 1, { unhoused: 1 }),
+    ]);
+    const before = await database.owned.toArray();
+    const result = await putAway(
+      { setKey: 'SOR', base: 5, num: '324', variant: 'hyperspace' },
+      3,
+      undefined,
+      database,
+    );
+    await restoreCard(result!.before, database);
+    expect(await database.owned.toArray()).toEqual(before);
+  });
+
+  it('leaves rows it did not change exactly as they were', async () => {
+    await database.owned.bulkPut([
+      own('005', 'normal', 2),
+      own('324', 'hyperspace', 1, { unhoused: 1 }),
+    ]);
+    await putAway(
+      { setKey: 'SOR', base: 5, num: '324', variant: 'hyperspace' },
+      3,
+      undefined,
+      database,
+    );
+    expect(await row('SOR:005')).toEqual(own('005', 'normal', 2));
+  });
+});

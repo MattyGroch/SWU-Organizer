@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { IntakeLine } from '~/data/db';
+import { rebuildLedger } from '~/data/ledger';
+import { restoreCard } from '~/data/pocket';
+import { planPutAway, putAway } from '~/data/unhoused';
+import type { HomePlan } from '~/domain/homePlan';
 import { quotaForCard } from '~/domain/ownership';
 import {
   adjustCardCount,
@@ -34,7 +38,13 @@ import { StackList } from '~/features/putAway/StackList';
 import { useToast } from '~/ui/toastContext';
 
 import styles from './IntakePage.module.css';
-import { useIntake, useOrphans, type BatchWithLines } from './useIntake';
+import {
+  useIntake,
+  useOrphans,
+  useUnhousedRows,
+  type BatchWithLines,
+  type UnhousedRow,
+} from './useIntake';
 
 type Props = {
   sets: Map<SetKey, LoadedSet>;
@@ -49,6 +59,7 @@ type Props = {
 export function IntakePage({ sets }: Props) {
   const { batches, loading } = useIntake();
   const orphans = useOrphans();
+  const unhoused = useUnhousedRows();
 
   return (
     <div className={styles.page}>
@@ -65,7 +76,9 @@ export function IntakePage({ sets }: Props) {
         </p>
       </header>
 
-      {orphans.length > 0 && <NeedsAHome orphans={orphans} sets={sets} />}
+      {unhoused.length > 0 && <NeedsAHome rows={unhoused} sets={sets} />}
+
+      {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
 
       <StackList />
 
@@ -88,12 +101,130 @@ export function IntakePage({ sets }: Props) {
   );
 }
 
-/** Copies a built deck holds that you don't own, so they have no home to go back to. */
-function NeedsAHome({ orphans, sets }: { orphans: Orphan[]; sets: Map<SetKey, LoadedSet> }) {
+/**
+ * Copies you own that are in no binder, bulk box or deck yet, such as a card taken out of a
+ * deck. Each shows where the pocket rules would put it, and one tap does that.
+ */
+function NeedsAHome({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, LoadedSet> }) {
   return (
     <section className={styles.orphans} aria-labelledby="needs-a-home">
       <h2 id="needs-a-home" className={styles.orphansTitle}>
         Needs a home
+      </h2>
+      <p className={styles.lead}>
+        You own these, but they aren’t in a binder, the bulk box or a deck. Put each one away where
+        the binder rules say, or send it to the bulk box.
+      </p>
+      <ul className={styles.homeList}>
+        {rows.map((row) => (
+          <UnhousedItem key={`${row.setKey}:${row.num}`} row={row} sets={sets} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Where the plan puts a printing's copies, in words. */
+function planText(plan: HomePlan): string {
+  const parts: string[] = [];
+  if (plan.binder > 0) {
+    parts.push(plan.binder === 1 ? '1 to the binder' : `${plan.binder} to the binder`);
+  }
+  if (plan.bulk > 0) parts.push(`${plan.bulk} to the bulk box`);
+  const bumped = plan.bumped.length
+    ? `, moving ${plan.bumped.map((v) => variantLabel(v)).join(' and ')} to the bulk box`
+    : '';
+  return `${parts.join(', ')}${bumped}`;
+}
+
+function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, LoadedSet> }) {
+  const showToast = useToast();
+  const card = sets.get(row.setKey)?.cardsByBase.get(row.base);
+  const quota = card ? quotaForCard(card) : Infinity;
+  const [plan, setPlan] = useState<HomePlan | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void planPutAway(row, quota).then((found) => {
+      if (!cancelled) setPlan(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [row, quota]);
+
+  async function put(force?: 'bulk') {
+    setBusy(true);
+    try {
+      const result = await putAway(row, quota, force);
+      if (!result) return;
+      await rebuildLedger();
+      showToast({
+        tone: 'success',
+        message: `${card?.name ?? `#${row.base}`} (${variantLabel(row.variant)}): ${planText(result)}.`,
+        action: {
+          label: 'Undo',
+          onAction: async () => {
+            await restoreCard(result.before);
+            await rebuildLedger();
+          },
+        },
+      });
+    } catch {
+      showToast({ tone: 'danger', message: 'Could not put that card away.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const label = !plan
+    ? 'Put away'
+    : plan.binder === 0
+      ? 'Put in bulk box'
+      : plan.bulk === 0
+        ? 'Put in binder'
+        : 'Put away';
+
+  return (
+    <li className={styles.homeRow}>
+      <span className={styles.orphanText}>
+        <span>
+          <strong>{row.count}×</strong> {card?.name ?? `#${row.base}`} ({row.setKey}),{' '}
+          {variantLabel(row.variant)}
+        </span>
+        {plan && <span className={styles.orphanAdvice}>Recommended: {planText(plan)}</span>}
+      </span>
+      <span className={styles.orphanActions}>
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={busy || !plan}
+          onClick={() => void put()}
+        >
+          {label}
+        </button>
+        {plan && plan.binder > 0 && (
+          <button
+            type="button"
+            className={styles.action}
+            disabled={busy}
+            onClick={() => void put('bulk')}
+          >
+            Bulk box instead
+          </button>
+        )}
+      </span>
+    </li>
+  );
+}
+
+/** Copies a built deck holds that the collection has no record of owning. */
+function NotInInventory({ orphans, sets }: { orphans: Orphan[]; sets: Map<SetKey, LoadedSet> }) {
+  return (
+    <section className={styles.orphans} aria-labelledby="not-in-inventory">
+      <h2 id="not-in-inventory" className={styles.orphansTitle}>
+        Deck copies not in your inventory
       </h2>
       <p className={styles.lead}>
         These cards are in a deck’s box, but your collection has no record of owning them. When you
