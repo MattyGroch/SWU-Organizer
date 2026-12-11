@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { defaultPrinting, printingFor } from '~/data/inventory';
-import {
-  addToBulk,
-  addToPocket,
-  clearPocket,
-  fillPocket,
-  removeFromPocket,
-  restoreCard,
-} from '~/data/pocket';
+import { addToBulk, addToPocket, fillPocket, restoreCard } from '~/data/pocket';
+import { unhouseFromPocket } from '~/data/unhoused';
 import {
   setNameWithoutKey,
   toSearchCatalog,
@@ -17,6 +11,7 @@ import {
   type LoadedSet,
   type Printing,
   type SetManifestEntry,
+  type VariantSlug,
 } from '~/domain/catalog';
 import { decksHoldingInSet, heldInSet, type DeckHold } from '~/domain/deckBuild';
 import { NO_HOMES, ownedFor, pocketCounts, quotaForCard, weakestVariant } from '~/domain/ownership';
@@ -96,7 +91,13 @@ type Props = {
 export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props) {
   const navigate = useInventoryNavigate();
   /** A share link: someone else's binder, to look through but not change. */
-  const readOnly = useSharedCollection() !== null;
+  const shared = useSharedCollection() !== null;
+  /**
+   * The binder is a showcase: new cards come in through Intake and leave through decks, so
+   * changing it by hand is a failsafe behind the Edit toggle. A shared binder has none.
+   */
+  const [editing, setEditing] = useState(false);
+  const readOnly = shared || !editing;
   const binder = useBinder(set);
   const ownership = useSetOwnership(set.setKey);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -173,6 +174,24 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
   );
 
   /**
+   * Takes copies out of the binder without dropping them: they are still owned, and wait on
+   * Intake to be put away again. Without a printing, everything in the pocket goes.
+   */
+  const unhouse = useCallback(
+    (card: Card, variant?: VariantSlug) => {
+      void unhouseFromPocket(set.setKey, card.Number, variant).then(({ moved, before }) => {
+        if (!moved) return;
+        showToast({
+          tone: 'info',
+          message: `${moved === 1 ? '1 copy' : `${moved} copies`} of ${card.Name} left the binder. ${moved === 1 ? 'It is' : 'They are'} still yours, waiting on Intake for a home.`,
+          action: { label: 'Undo', onAction: () => restoreCard(before) },
+        });
+      });
+    },
+    [set.setKey, showToast],
+  );
+
+  /**
    * The binder only holds a playset. A copy that doesn't fit is refused, unless it beats
    * the pocket's weakest copy: then it goes in and that copy moves to the bulk box.
    */
@@ -180,7 +199,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
     (card: Card, printing: Printing, delta: number) => {
       const base = card.Number;
       if (delta < 0) {
-        void removeFromPocket(set.setKey, base, printing.variant);
+        unhouse(card, printing.variant);
         return;
       }
       const playset = quotaForCard({ type: card.Type, maxCopies: card.MaxCopies });
@@ -200,7 +219,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
         }
       });
     },
-    [set.setKey, showToast],
+    [set.setKey, showToast, unhouse],
   );
   const totals = useMemo(() => collectionTotals(rows), [rows]);
   // The copy buttons take exactly the rows the table shows, so filters decide what goes
@@ -236,9 +255,9 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
         held.get(card.Number) ?? NO_HOMES,
       ).byVariant;
       const variant = pocket[printing.variant] ? printing.variant : weakestVariant(pocket);
-      if (variant) void removeFromPocket(set.setKey, card.Number, variant);
+      if (variant) unhouse(card, variant);
     },
-    [binder.active, set, adjustCopies, ownership, held],
+    [binder.active, set, adjustCopies, ownership, held, unhouse],
   );
 
   const adjustPrinting_ = useCallback(
@@ -274,22 +293,13 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
   }, [binder.active, set]);
 
   /**
-   * Shift+minus — empty the pocket, with undo rather than a confirmation prompt. Bulk and
-   * deck copies stay.
+   * Shift+minus — empty the pocket, with undo rather than a confirmation prompt. The
+   * copies are unhoused, not dropped; bulk and deck copies stay.
    */
   const clearSelectedSlot = useCallback(() => {
     const card = binder.active?.card;
-    if (!card) return;
-
-    void clearPocket(set.setKey, card.Number).then(({ removed, before }) => {
-      if (!removed) return;
-      showToast({
-        tone: 'danger',
-        message: `Removed ${removed} ${removed === 1 ? 'copy' : 'copies'} of ${card.Name} from the binder.`,
-        action: { label: 'Undo', onAction: () => restoreCard(before) },
-      });
-    });
-  }, [binder.active, set.setKey, showToast]);
+    if (card) unhouse(card);
+  }, [binder.active, unhouse]);
 
   /**
    * Routes every pick through the URL, so a same-set and a cross-set result behave
@@ -492,7 +502,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
         setKey={set.setKey}
         current={view}
         actions={
-          !readOnly && (
+          !shared && (
             <button
               type="button"
               className={styles.setSettings}
@@ -561,6 +571,18 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
           >
             <FunnelIcon />
             {activeFilters > 0 && <span className={styles.filterCount}>{activeFilters}</span>}
+          </button>
+        )}
+
+        {!shared && (
+          <button
+            type="button"
+            className={styles.action}
+            aria-pressed={editing}
+            title="Edit the binder by hand. Taking a card out sends it to Intake to be put away; it is never dropped."
+            onClick={() => setEditing(!editing)}
+          >
+            Edit
           </button>
         )}
 
@@ -672,7 +694,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
           }
           onAdjust={readOnly ? undefined : adjustDefault}
           onAdjustPrinting={readOnly ? undefined : adjustPrinting_}
-          linkDecks={!readOnly}
+          linkDecks={!shared}
           promoArt={
             binder.active
               ? promoArt?.[promoArtKey(set.setKey, binder.active.card.Number)]

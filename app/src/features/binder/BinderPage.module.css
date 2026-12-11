@@ -73,6 +73,13 @@
   cursor: not-allowed;
 }
 
+/* A toggle that is on, like Edit. */
+.action[aria-pressed='true'] {
+  border-color: var(--color-focus);
+  background: var(--color-surface);
+  font-weight: 700;
+}
+
 .totals {
   grid-area: totals;
   justify-self: end;

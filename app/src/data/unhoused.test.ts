@@ -14,6 +14,7 @@ import {
   planPutAway,
   putAway,
   removeFromBox,
+  unhouseFromPocket,
 } from './unhoused';
 
 let database: SwuDatabase;
@@ -298,5 +299,33 @@ describe('houseCopies and addUnhousedCopy', () => {
   it('skips a printing with nothing unhoused', async () => {
     await database.owned.put(own('005', 'normal', 2));
     expect(await houseCopies([item], () => 3, database)).toEqual({ binder: 0, bulk: 0 });
+  });
+});
+
+describe('unhouseFromPocket (removing a card in the Binder)', () => {
+  it('keeps the copy owned but out of the pocket, rather than dropping it', async () => {
+    await database.owned.put(own('005', 'normal', 3, { bulk: 1 }));
+    const result = await unhouseFromPocket('SOR', 5, 'normal', database);
+    expect(result.moved).toBe(1);
+    expect(await row('SOR:005')).toMatchObject({ count: 3, bulk: 1, unhoused: 1 });
+  });
+
+  it('only takes from the pocket: bulk copies stay, and an empty pocket moves nothing', async () => {
+    await database.owned.put(own('005', 'normal', 2, { bulk: 2 }));
+    const result = await unhouseFromPocket('SOR', 5, 'normal', database);
+    expect(result.moved).toBe(0);
+    expect(await row('SOR:005')).toEqual(own('005', 'normal', 2, { bulk: 2 }));
+  });
+
+  it('empties the whole pocket across printings when no printing is named, and undoes exactly', async () => {
+    await database.owned.put(own('005', 'normal', 3, { bulk: 1 }));
+    await database.owned.put({ ...own('900', 'foil', 1), id: 'SOR:900' });
+    const { moved, before } = await unhouseFromPocket('SOR', 5, undefined, database);
+    expect(moved).toBe(3);
+    expect(await row('SOR:005')).toMatchObject({ count: 3, bulk: 1, unhoused: 2 });
+    expect(await row('SOR:900')).toMatchObject({ count: 1, unhoused: 1 });
+    await restoreCard(before, database);
+    expect(await row('SOR:005')).toEqual(own('005', 'normal', 3, { bulk: 1 }));
+    expect((await row('SOR:900')).unhoused).toBeUndefined();
   });
 });
