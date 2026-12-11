@@ -143,6 +143,11 @@ export type StackRow = {
   plan?: StackPlanCard[];
   /** Cards taken out of the plan partway through, in order (see `domain/putAway.ts`). */
   pulls?: Pull[];
+  /**
+   * Made from cards already owned but unhoused (by "Put all away" on Intake), not from
+   * scans: its cards are never queued in Intake, so corrections go to the collection.
+   */
+  fromUnhoused?: true;
 };
 
 export type StackPlanCard = Omit<StackCardRow, 'stackId' | 'seq'>;

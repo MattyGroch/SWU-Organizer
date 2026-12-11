@@ -173,8 +173,15 @@
   font-size: 0.85em;
 }
 
-.center {
+.center,
+.table th.center {
   text-align: center;
+}
+
+/* A count column only as wide as its stepper, so its header sits over the controls. */
+.qtyCol {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .stepper {
@@ -503,4 +510,9 @@
 .orphanActions {
   display: flex;
   gap: var(--space-2);
+}
+
+/* "Put all away" sits under the list's lead, apart from the rows below. */
+.putAll {
+  margin: var(--space-3) 0;
 }

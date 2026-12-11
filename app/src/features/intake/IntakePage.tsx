@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -41,6 +41,7 @@ import type { SetKey } from '~/domain/types';
 import type { SearchSuggestion } from '~/domain/search';
 import { CardSearch } from '~/features/search/CardSearch';
 import { StackList } from '~/features/putAway/StackList';
+import { startUnhousedWalk } from '~/features/putAway/unhousedStack';
 import { useToast } from '~/ui/toastContext';
 
 import styles from './IntakePage.module.css';
@@ -84,12 +85,6 @@ export function IntakePage({ sets }: Props) {
 
       <AddByHand sets={sets} />
 
-      {unhoused.length > 0 && <NeedsAHome rows={unhoused} sets={sets} />}
-
-      {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
-
-      <StackList />
-
       {!loading && batches.length === 0 && (
         <div className={styles.empty}>
           <p>
@@ -105,6 +100,12 @@ export function IntakePage({ sets }: Props) {
       {batches.map((batch) => (
         <Batch key={batch.id} batch={batch} sets={sets} />
       ))}
+
+      {unhoused.length > 0 && <NeedsAHome rows={unhoused} sets={sets} />}
+
+      {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
+
+      <StackList />
     </div>
   );
 }
@@ -184,7 +185,7 @@ function NeedsAHome({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
         You own these, but they aren’t in a binder, the bulk box or a deck. Put each one away where
         the binder rules say, or send it to the bulk box.
       </p>
-      {rows.length > 1 && <PutAllAway rows={rows} sets={sets} />}
+      <PutAllAway rows={rows} sets={sets} />
       <ul className={styles.homeList}>
         {rows.map((row) => (
           <UnhousedItem key={`${row.setKey}:${row.num}`} row={row} sets={sets} />
@@ -195,13 +196,29 @@ function NeedsAHome({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
 }
 
 /**
- * Puts every row away by the recommended plan, one printing at a time. Each is planned
- * after the one before it is filed, so four copies of a card queued apart can't all be
- * promised the same empty pocket.
+ * "Put all away" starts the put-away walk-through for these cards, the one a scanned stack
+ * gets: where each goes, pile by pile, with nothing recorded until you finish it. For when
+ * the cards are in your hand. The quieter button files them all by the recommendations
+ * with no walk-through, one printing at a time, each planned after the one before it is
+ * filed so four copies of a card can't all be promised the same empty pocket.
  */
 function PutAllAway({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, LoadedSet> }) {
   const showToast = useToast();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+
+  async function walk() {
+    setBusy(true);
+    try {
+      const stackId = await startUnhousedWalk(sets);
+      if (!stackId) return;
+      await navigate({ to: '/put-away/$stackId', params: { stackId } });
+    } catch {
+      showToast({ tone: 'danger', message: 'Could not start putting them away.' });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function putAll() {
     setBusy(true);
@@ -240,16 +257,19 @@ function PutAllAway({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
   }
 
   return (
-    <p className={styles.orphanActions}>
-      <button
-        type="button"
-        className={styles.primary}
-        disabled={busy}
-        onClick={() => void putAll()}
-      >
+    <p className={`${styles.orphanActions} ${styles.putAll}`}>
+      <button type="button" className={styles.primary} disabled={busy} onClick={() => void walk()}>
         Put all away
       </button>
-      <span className={styles.orphanAdvice}>By the recommendations below.</span>
+      <button
+        type="button"
+        className={styles.action}
+        disabled={busy}
+        title="Record every card where it is recommended, without the step-by-step walk-through"
+        onClick={() => void putAll()}
+      >
+        File without the walk-through
+      </button>
     </p>
   );
 }
@@ -476,6 +496,8 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
   const [busy, setBusy] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const deckScan = batch.kind === 'deckScan';
+  // Cards looked up by hand are few: the count sits beside the name, ahead of the printings.
+  const qtyFirst = batch.kind === 'manual';
   const scannedDeck = useMemo(
     () => (deckScan ? scannedDeckOf(batch.lines, sets) : null),
     [deckScan, batch.lines, sets],
@@ -570,12 +592,25 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
                 <span className="visually-hidden">Reset</span>
               </th>
               <th scope="col">Card</th>
-              <th scope="col" className={styles.wideOnly}>
-                Printings
-              </th>
-              <th scope="col" className={styles.center}>
-                Qty
-              </th>
+              {qtyFirst ? (
+                <>
+                  <th scope="col" className={`${styles.center} ${styles.qtyCol}`}>
+                    Qty
+                  </th>
+                  <th scope="col" className={styles.wideOnly}>
+                    Printings
+                  </th>
+                </>
+              ) : (
+                <>
+                  <th scope="col" className={styles.wideOnly}>
+                    Printings
+                  </th>
+                  <th scope="col" className={styles.center}>
+                    Qty
+                  </th>
+                </>
+              )}
               <th scope="col">
                 <span className="visually-hidden">Remove</span>
               </th>
@@ -589,6 +624,7 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
                 lines={card.lines}
                 set={sets.get(card.setKey)}
                 previewBulk={batch.kind === 'scan' || batch.kind === 'manual'}
+                qtyFirst={qtyFirst}
               />
             ))}
           </tbody>
@@ -811,16 +847,38 @@ function CardRow({
   lines,
   set,
   previewBulk,
+  qtyFirst,
 }: {
   batchId: string;
   lines: IntakeLine[];
   set: LoadedSet | undefined;
   /** Scanned cards only: a deck's cards go into its box, never to bulk. */
   previewBulk: boolean;
+  /** The count and its buttons between the card and its printings, rather than after. */
+  qtyFirst: boolean;
 }) {
   const model = useCardModel(batchId, lines, set);
   const { ref, setKey, base, card, name, printings, source, countOf, total, mixed } = model;
   const [fixing, setFixing] = useState(false);
+
+  const printingsCell = (
+    <td className={styles.wideOnly}>
+      <PrintingButtons model={model} />
+    </td>
+  );
+  const qtyCell = (
+    <td className={styles.center}>
+      <span className={styles.stepper}>
+        <span className={styles.wideOnly}>
+          <StepButton model={model} delta={-1} />
+        </span>
+        <span className={styles.qty}>{total}</span>
+        <span className={styles.wideOnly}>
+          <StepButton model={model} delta={1} />
+        </span>
+      </span>
+    </td>
+  );
 
   return (
     <tr data-mixed={mixed}>
@@ -847,20 +905,17 @@ function CardRow({
           />
         )}
       </td>
-      <td className={styles.wideOnly}>
-        <PrintingButtons model={model} />
-      </td>
-      <td className={styles.center}>
-        <span className={styles.stepper}>
-          <span className={styles.wideOnly}>
-            <StepButton model={model} delta={-1} />
-          </span>
-          <span className={styles.qty}>{total}</span>
-          <span className={styles.wideOnly}>
-            <StepButton model={model} delta={1} />
-          </span>
-        </span>
-      </td>
+      {qtyFirst ? (
+        <>
+          {qtyCell}
+          {printingsCell}
+        </>
+      ) : (
+        <>
+          {printingsCell}
+          {qtyCell}
+        </>
+      )}
       <td className={styles.rowActions}>
         <button
           type="button"

@@ -460,10 +460,15 @@ describe('Intake: adding a card by name', () => {
         </ToastProvider>
       ),
     });
+    const putAway = createRoute({
+      getParentRoute: () => root,
+      path: '/put-away/$stackId',
+      component: () => 'Walk-through',
+    });
     render(
       <RouterProvider
         router={createRouter({
-          routeTree: root.addChildren([intake]),
+          routeTree: root.addChildren([intake, putAway]),
           history: createMemoryHistory({ initialEntries: ['/intake'] }),
         })}
       />,
@@ -523,7 +528,9 @@ describe('Intake: adding a card by name', () => {
     ]);
     await rebuildLedger();
     renderRouted();
-    await userEvent.click(await screen.findByRole('button', { name: 'Put all away' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'File without the walk-through' }),
+    );
     await waitFor(async () => {
       const rows = await db.owned.toArray();
       expect(rows.every((r) => !r.unhoused)).toBe(true);
@@ -599,5 +606,42 @@ describe('Intake: adding a card by name', () => {
       const lines = (await db.intakeLines.toArray()).filter((l) => l.count > 0);
       expect(lines.map((l) => [l.variant, l.count])).toEqual([['foil', 1]]);
     });
+  });
+
+  it('Put all away starts a walk-through of the unhoused cards, recording nothing yet', async () => {
+    await db.owned.bulkPut([
+      {
+        id: 'SOR:059',
+        setKey: 'SOR',
+        base: 59,
+        num: '059',
+        variant: 'normal',
+        count: 1,
+        unhoused: 1,
+        updatedAt: 1,
+      },
+    ]);
+    await rebuildLedger();
+    renderRouted();
+    await userEvent.click(await screen.findByRole('button', { name: 'Put all away' }));
+    expect(await screen.findByText('Walk-through')).toBeInTheDocument();
+    const stacks = await db.stacks.toArray();
+    expect(stacks).toHaveLength(1);
+    expect(stacks[0]).toMatchObject({ fromUnhoused: true });
+    expect((await db.stackCards.toArray()).map((c) => c.num)).toEqual(['059']);
+    // Still unhoused until the walk-through is finished.
+    expect(await db.owned.get('SOR:059')).toMatchObject({ unhoused: 1 });
+  });
+
+  it('puts the count between the card and its printings in an Added by hand batch', async () => {
+    renderRouted();
+    await userEvent.type(await screen.findByRole('combobox', { name: /Search cards/ }), 'surgical');
+    await userEvent.click(await screen.findByRole('option', { name: /2-1B Surgical Droid/ }));
+    const table = await screen.findByRole('table', { name: 'Added by hand cards' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    expect(headers.indexOf('Qty')).toBeGreaterThan(headers.indexOf('Card'));
+    expect(headers.indexOf('Qty')).toBeLessThan(headers.indexOf('Printings'));
   });
 });
