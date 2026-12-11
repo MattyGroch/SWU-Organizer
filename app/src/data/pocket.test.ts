@@ -6,14 +6,7 @@ import type { SavedDeck } from '~/domain/decks';
 import { SwuDatabase } from './db';
 import { writeDeckLibraryQuietly } from './deckLibrary';
 import { printingFor } from './inventory';
-import {
-  addToBulk,
-  addToPocket,
-  clearPocket,
-  fillPocket,
-  removeFromPocket,
-  restoreCard,
-} from './pocket';
+import { addToBulk, addToPocket, fillPocket, restoreCard } from './pocket';
 
 const set: LoadedSet = toLoadedSet(
   parseSetCatalog({
@@ -128,29 +121,11 @@ describe('binder pocket edits', () => {
     expect(await rows()).toEqual({ normal: [3, 0] });
   });
 
-  it('minus only takes from the pocket', async () => {
-    await own(normal, 2, 1);
-    expect(await removeFromPocket('SOR', 59, 'normal', database)).toBe(true);
-    expect(await rows()).toEqual({ normal: [1, 1] });
-    expect(await removeFromPocket('SOR', 59, 'normal', database)).toBe(false);
-    expect(await rows()).toEqual({ normal: [1, 1] });
-  });
-
   it('fill tops the pocket up to a playset, ignoring bulk', async () => {
     await own(foil, 1);
     await own(normal, 2, 2);
     expect(await fillPocket('SOR', 59, normal, 3, database)).toBe(2);
     expect(await rows()).toEqual({ foil: [1, 0], normal: [4, 2] });
     expect(await fillPocket('SOR', 59, normal, 3, database)).toBe(0);
-  });
-
-  it('clear empties the pocket but keeps bulk, and undoes exactly', async () => {
-    await own(normal, 3, 1);
-    await own(foil, 1);
-    const { removed, before } = await clearPocket('SOR', 59, database);
-    expect(removed).toBe(3);
-    expect(await rows()).toEqual({ normal: [1, 1] });
-    await restoreCard(before, database);
-    expect(await rows()).toEqual({ normal: [3, 1], foil: [1, 0] });
   });
 });

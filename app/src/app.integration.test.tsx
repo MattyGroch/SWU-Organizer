@@ -35,6 +35,11 @@ function serveFromDisk(url: string) {
   return JSON.parse(readFileSync(join(setsDir, file), 'utf8')) as unknown;
 }
 
+/** The Binder is a showcase until Edit is on: switch it on to change cards by hand. */
+async function enterEditMode(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Edit' }));
+}
+
 async function renderApp(path = '/binder/SOR', ready?: () => HTMLElement) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -116,6 +121,7 @@ describe('binder, end to end', () => {
   it('adds a copy with the + key and persists it', async () => {
     const user = userEvent.setup();
     await renderApp();
+    await enterEditMode(user);
 
     await user.click(cell(/Director Krennic/));
     await user.keyboard('+');
@@ -130,6 +136,7 @@ describe('binder, end to end', () => {
   it('files a Hyperspace copy into the same binder slot via its digit hotkey', async () => {
     const user = userEvent.setup();
     await renderApp();
+    await enterEditMode(user);
 
     await user.click(cell(/Director Krennic/));
     // 3 = hyperspace. SOR Krennic's hyperspace printing is #269.
@@ -165,6 +172,7 @@ describe('binder, end to end', () => {
     };
     const user = userEvent.setup();
     await renderApp();
+    await enterEditMode(user);
 
     // Every card on SOR page 1 is a Leader; #31 Inferno Four is a Unit (quota 3).
     await user.keyboard('/');
@@ -212,6 +220,7 @@ describe('binder, end to end', () => {
   it('fills a playset with Shift+plus, respecting the card’s quota', async () => {
     const user = userEvent.setup();
     await renderApp();
+    await enterEditMode(user);
 
     // Krennic is a Leader, so a full playset is one copy, not three.
     await user.click(cell(/Director Krennic/));
@@ -224,6 +233,7 @@ describe('binder, end to end', () => {
   it('fills a Unit to three', async () => {
     const user = userEvent.setup();
     await renderApp();
+    await enterEditMode(user);
 
     await user.keyboard('/');
     await user.type(searchBox(), 'Inferno Four');
@@ -235,9 +245,10 @@ describe('binder, end to end', () => {
     await waitFor(() => expect(cell(/Inferno Four.*3 of 3 in binder/)).toBeInTheDocument());
   });
 
-  it('clears a slot with Shift+minus and can undo it', async () => {
+  it('clears a slot with Shift+minus: the copies stay owned, unhoused, and it can be undone', async () => {
     const user = userEvent.setup();
     await renderApp();
+    await enterEditMode(user);
 
     await user.keyboard('/');
     await user.type(searchBox(), 'Inferno Four');
@@ -250,14 +261,64 @@ describe('binder, end to end', () => {
     const before = await db.owned.toArray();
 
     await user.keyboard('{Shift>}_{/Shift}');
-    await waitFor(async () => expect(await db.owned.count()).toBe(0));
+    // Out of the binder but not dropped: every copy is still owned, waiting on Intake.
+    await waitFor(async () => {
+      const rows = await db.owned.toArray();
+      expect(rows.reduce((n, r) => n + (r.unhoused ?? 0), 0)).toBe(2);
+      expect(rows.reduce((n, r) => n + r.count, 0)).toBe(2);
+    });
 
-    // Destructive, so it offers a way back rather than a confirmation prompt.
+    // It offers a way back rather than a confirmation prompt.
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await user.click(undo);
 
     // Exactly as it was, printing by printing.
     await waitFor(async () => expect(await db.owned.toArray()).toEqual(before));
+  });
+
+  it('is a read-only showcase until Edit is switched on', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+
+    expect(screen.queryByRole('button', { name: 'Mass edit' })).not.toBeInTheDocument();
+    await user.click(cell(/Director Krennic/));
+    await user.keyboard('+');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await db.owned.count()).toBe(0);
+
+    await enterEditMode(user);
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Mass edit' })).toBeInTheDocument();
+    await user.keyboard('+');
+    await waitFor(async () => expect(await db.owned.count()).toBe(1));
+
+    // Switching it off puts the showcase back.
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.queryByRole('button', { name: 'Mass edit' })).not.toBeInTheDocument();
+  });
+
+  it('takes a card out with minus without dropping it: it is unhoused, and undo puts it back', async () => {
+    const user = userEvent.setup();
+    await db.owned.put({
+      id: 'SOR:001',
+      setKey: 'SOR',
+      base: 1,
+      num: '001',
+      variant: 'normal',
+      count: 1,
+      updatedAt: 1,
+    });
+    await renderApp();
+    await enterEditMode(user);
+
+    await user.click(cell(/Director Krennic/));
+    await user.keyboard('-');
+    await waitFor(async () =>
+      expect(await db.owned.get('SOR:001')).toMatchObject({ count: 1, unhoused: 1 }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(async () => expect((await db.owned.get('SOR:001'))?.unhoused).toBeUndefined());
+    expect(await db.owned.get('SOR:001')).toMatchObject({ count: 1 });
   });
 
   it('moves the selection with arrow keys', async () => {
@@ -484,6 +545,7 @@ describe('mass edit', () => {
   it('fills exactly the cards the filters show, and undoes', async () => {
     const user = userEvent.setup();
     await renderApp('/inventory/SOR/list');
+    await enterEditMode(user);
 
     await user.click(screen.getByRole('button', { name: 'Legendary' }));
     await user.click(screen.getByRole('button', { name: 'Mass edit' }));
@@ -508,6 +570,7 @@ describe('mass edit', () => {
   it('can fill across the whole collection, leaving hidden sets alone, with one Undo', async () => {
     const user = userEvent.setup();
     await renderApp('/inventory/SOR/list');
+    await enterEditMode(user);
 
     await user.click(screen.getByRole('button', { name: 'Legendary' }));
     await user.click(screen.getByRole('button', { name: 'Mass edit' }));
@@ -551,6 +614,7 @@ describe('mass edit', () => {
       updatedAt: 0,
     });
     await renderApp();
+    await enterEditMode(user);
 
     await user.click(screen.getByRole('button', { name: 'Mass edit' }));
     const dialog = screen.getByRole('dialog', { name: 'Mass edit' });
@@ -566,6 +630,7 @@ describe('mass edit', () => {
   it('keeps binder shortcuts out of the way while the dialog is open', async () => {
     const user = userEvent.setup();
     await renderApp();
+    await enterEditMode(user);
     await user.click(cell(/Director Krennic/));
 
     await user.click(screen.getByRole('button', { name: 'Mass edit' }));

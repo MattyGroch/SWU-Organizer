@@ -1,11 +1,10 @@
-import type { Printing, VariantSlug } from '~/domain/catalog';
+import type { Printing } from '~/domain/catalog';
 import {
   indexOwnership,
   ownedFor,
   pocketCounts,
   pocketRoom,
   type PocketRoom,
-  type VariantCounts,
 } from '~/domain/ownership';
 import type { SetKey } from '~/domain/types';
 
@@ -101,32 +100,6 @@ export async function addToBulk(
   notifyInventoryChanged(setKey);
 }
 
-/** Removes one copy of `variant` from the pocket. Bulk and deck copies are never touched. */
-export async function removeFromPocket(
-  setKey: SetKey,
-  base: number,
-  variant: VariantSlug,
-  database: SwuDatabase = db,
-  now = Date.now(),
-): Promise<boolean> {
-  const removed = await database.transaction(
-    'rw',
-    database.owned,
-    database.deckLibrary,
-    async () => {
-      const { rows, pocket } = await readPocket(database, setKey, base);
-      const row = rows.find((r) => r.variant === variant);
-      if (!row || !(pocket[variant] ?? 0)) return false;
-      if (row.count === 1) await database.owned.delete(row.id);
-      else await database.owned.put(withCount(row, row.count - 1, now));
-      return true;
-    },
-  );
-
-  if (removed) notifyInventoryChanged(setKey);
-  return removed;
-}
-
 /**
  * Tops the pocket up to its playset with `printing`, never reducing anything. Returns how
  * many copies went in.
@@ -156,41 +129,6 @@ export async function fillPocket(
 
   if (added) notifyInventoryChanged(setKey);
   return added;
-}
-
-/**
- * Empties the pocket: every copy whose home is the binder and is not out in a deck. Bulk
- * copies and deck copies stay. Returns the card as it was, for undo, and how many copies
- * left.
- */
-export async function clearPocket(
-  setKey: SetKey,
-  base: number,
-  database: SwuDatabase = db,
-  now = Date.now(),
-): Promise<{ removed: number; before: CardSnapshot }> {
-  const result = await database.transaction(
-    'rw',
-    database.owned,
-    database.deckLibrary,
-    async () => {
-      const { rows, pocket } = await readPocket(database, setKey, base);
-      const left: VariantCounts = { ...pocket };
-      let removed = 0;
-      for (const row of rows) {
-        const take = Math.min(left[row.variant] ?? 0, row.count);
-        if (!take) continue;
-        left[row.variant] = (left[row.variant] ?? 0) - take;
-        removed += take;
-        if (take === row.count) await database.owned.delete(row.id);
-        else await database.owned.put(withCount(row, row.count - take, now));
-      }
-      return { removed, before: { setKey, base, rows } };
-    },
-  );
-
-  if (result.removed) notifyInventoryChanged(setKey);
-  return result;
 }
 
 /** Puts a card's rows back exactly as a snapshot recorded them. */

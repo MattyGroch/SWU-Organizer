@@ -163,6 +163,47 @@ export async function houseCopies(
   return housed;
 }
 
+export type Unhoused = { moved: number; before: CardSnapshot };
+
+/**
+ * Takes copies out of a card's binder pocket without dropping them: still owned, now in no
+ * home (they wait on Intake to be put away). One copy of `variant`, or with `variant` left
+ * out every copy in the pocket. Bulk and deck copies stay where they are. Returns how many
+ * moved, with the card as it was for undo; `moved` is 0, changing nothing, when the pocket
+ * has none.
+ */
+export async function unhouseFromPocket(
+  setKey: SetKey,
+  base: number,
+  variant?: VariantSlug,
+  database: SwuDatabase = db,
+  now = Date.now(),
+): Promise<Unhoused> {
+  const result = await database.transaction(
+    'rw',
+    database.owned,
+    database.deckLibrary,
+    async (): Promise<Unhoused> => {
+      const { rows, pocket } = await readPocket(database, setKey, base);
+      let moved = 0;
+      for (const row of rows) {
+        if (variant && row.variant !== variant) continue;
+        const take = variant
+          ? Math.min(1, pocket[row.variant] ?? 0)
+          : Math.min(pocket[row.variant] ?? 0, row.count);
+        if (take <= 0) continue;
+        moved += take;
+        await database.owned.put(
+          withPlaces(row, Math.min(row.bulk ?? 0, row.count), (row.unhoused ?? 0) + take, now),
+        );
+      }
+      return { moved, before: { setKey, base, rows } };
+    },
+  );
+  if (result.moved) notifyInventoryChanged(setKey);
+  return result;
+}
+
 export type Dropped = { removed: number; before: CardSnapshot };
 
 /**
