@@ -227,6 +227,29 @@ describe('scanned cards', () => {
     expect(await database.owned.count()).toBe(0);
   });
 
+  it('looked up by hand go into their own "Added by hand" batch, apart from scans', async () => {
+    const scanned = await queueScan(trooper, { database });
+    const byHand = await queueScan(trooper, { database, kind: 'manual' });
+    await queueScan(trooper, { database, kind: 'manual' });
+
+    expect(byHand.batchId).not.toBe(scanned.batchId);
+    expect(await database.intakeBatches.get(byHand.batchId)).toMatchObject({
+      kind: 'manual',
+      label: 'Added by hand',
+    });
+    expect((await database.intakeLines.get(byHand.lineId))?.count).toBe(2);
+    expect((await database.intakeLines.get(scanned.lineId))?.count).toBe(1);
+    expect(await database.owned.count()).toBe(0);
+  });
+
+  it('commits a by-hand batch into the collection, and leaves a scanned stack alone', async () => {
+    const byHand = await queueScan(trooper, { database, kind: 'manual' });
+    const result = await commitBatch(byHand.batchId, { database });
+    expect(result.copies).toBe(1);
+    expect(await database.owned.get('SOR:033')).toMatchObject({ count: 1, variant: 'normal' });
+    expect(await database.intakeBatches.count()).toBe(0);
+  });
+
   it('can be taken back one scan at a time, leaving nothing empty behind', async () => {
     const a = await queueScan(trooper, { database });
     const b = await queueScan(trooper, { database });
