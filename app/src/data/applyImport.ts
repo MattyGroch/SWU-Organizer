@@ -1,6 +1,11 @@
 import { parseDeckLibrary, type DeckLibrary } from '~/domain/decks';
 import { BACKUP_VERSION, type ImportedPrinting } from '~/domain/import';
-import { BULK_KEY_SUFFIX, spillToBulk, UNHOUSED_KEY_SUFFIX } from '~/domain/ownership';
+import {
+  BULK_KEY_SUFFIX,
+  CHECKED_KEY_SUFFIX,
+  spillToBulk,
+  UNHOUSED_KEY_SUFFIX,
+} from '~/domain/ownership';
 import type { SetKey } from '~/domain/types';
 
 import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
@@ -57,6 +62,7 @@ function combineDuplicates(printings: readonly ImportedPrinting[]): ImportedPrin
             count: seen.count + printing.count,
             bulk: (seen.bulk ?? 0) + (printing.bulk ?? 0),
             unhoused: (seen.unhoused ?? 0) + (printing.unhoused ?? 0),
+            ...((seen.checked || printing.checked) && { checked: true as const }),
           }
         : { ...printing },
     );
@@ -139,6 +145,7 @@ export async function applyImport(
         count,
         ...(bulk > 0 && { bulk }),
         ...(unhoused > 0 && { unhoused }),
+        ...((row?.checked || printing.checked) && { checked: true as const }),
         updatedAt: now,
       });
     }
@@ -182,7 +189,7 @@ export async function applyImport(
 export type ExportPayload = {
   version: typeof BACKUP_VERSION;
   exportedAt: string;
-  /** setKey → printing number → count, with bulk-box copies under "059@bulk" and unhoused ones under "059@unhoused". */
+  /** setKey → printing number → count, with bulk-box copies under "059@bulk" and unhoused ones under "059@unhoused", and a confirmed promo under "P25-95@checked". */
   sets: Record<SetKey, Record<string, number>>;
   decks: DeckLibrary;
 };
@@ -198,6 +205,7 @@ export async function buildExport(
     set[row.num] = row.count;
     if (row.bulk) set[row.num + BULK_KEY_SUFFIX] = row.bulk;
     if (row.unhoused) set[row.num + UNHOUSED_KEY_SUFFIX] = row.unhoused;
+    if (row.checked) set[row.num + CHECKED_KEY_SUFFIX] = 1;
   }
   const libraryRow = await database.deckLibrary.get('library');
   return {

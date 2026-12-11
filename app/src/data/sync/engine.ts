@@ -41,7 +41,7 @@ export type BroadcastPort<T> = {
 };
 
 /** The data format this build reads and writes; the server can require it of writers. */
-export const SYNC_SCHEMA = 3;
+export const SYNC_SCHEMA = 4;
 
 export type SyncEngineOptions<T> = {
   /** Namespaces the persisted state key and the broadcast channel. */

@@ -26,6 +26,13 @@ export const BULK_KEY_SUFFIX = '@bulk';
  */
 export const UNHOUSED_KEY_SUFFIX = '@unhoused';
 
+/**
+ * A promo printing's "these copies were identified" mark, under "P25-95@checked" (always
+ * 1). Set by the promo check, or by choosing the exact promo in an Intake review, so the
+ * check stops asking about it.
+ */
+export const CHECKED_KEY_SUFFIX = '@checked';
+
 export type VariantCounts = Partial<Record<VariantSlug, number>>;
 
 export type OwnedCounts = {

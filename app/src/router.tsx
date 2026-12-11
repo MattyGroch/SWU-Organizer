@@ -28,6 +28,7 @@ import { isInventoryView, type InventoryView } from '~/features/inventory/views'
 import { NARROW_QUERY } from '~/ui/useNarrow';
 import { DeckEditRoute, DecksRoute, NewDeckRoute } from '~/routes/DecksRoute';
 import { IntakePage } from '~/features/intake/IntakePage';
+import { PromoCheckPage } from '~/features/promoCheck/PromoCheckPage';
 import { LedgerCheckPage } from '~/features/ledger/LedgerCheckPage';
 import { PutAwayPage } from '~/features/putAway/PutAwayPage';
 import { ScanPage } from '~/features/scan/ScanPage';
@@ -269,6 +270,21 @@ const intakeRoute = createRoute({
   },
 });
 
+const promoCheckRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/promo-check',
+  loader: async ({ context }) => {
+    const entries = await context.queryClient.ensureQueryData(manifestQuery());
+    await Promise.all(entries.map((entry) => context.queryClient.ensureQueryData(setQuery(entry))));
+    return { entries };
+  },
+  component: function PromoCheckRouteComponent() {
+    const { entries } = promoCheckRoute.useLoaderData();
+    const { queryClient } = promoCheckRoute.useRouteContext();
+    return <PromoCheckPage sets={loadedSets(queryClient, entries)} />;
+  },
+});
+
 const ledgerCheckRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/ledger-check',
@@ -421,6 +437,7 @@ const routeTree = rootRoute.addChildren([
   newDeckRoute,
   deckEditRoute,
   intakeRoute,
+  promoCheckRoute,
   ledgerCheckRoute,
   scanRoute,
   putAwayRoute,

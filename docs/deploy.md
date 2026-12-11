@@ -57,10 +57,10 @@ New sets from the daily data PR and everything else reach production only this w
 
 ### Retiring old devices (the schema gate)
 
-Some releases change what gets synced, and a device still running an old build would misread it and could write back a copy that drops the new data. The app sends `x-swu-schema: 3` with every sync write; when the API runs with `REQUIRE_SCHEMA=3` it answers writes without it (or with a lower number) with `426`. Reads are never refused, and an old device keeps its own copy and its queue, it just stops syncing until it updates.
+Some releases change what gets synced, and a device still running an old build would misread it and could write back a copy that drops the new data. The app sends `x-swu-schema: 4` with every sync write; when the API runs with `REQUIRE_SCHEMA=4` it answers writes without it (or with a lower number) with `426`. Reads are never refused, and an old device keeps its own copy and its queue, it just stops syncing until it updates.
 
-- Beta runs with `REQUIRE_SCHEMA=3` already (`docker-compose.beta.yml`).
-- Production defaults to `0` (off). When promoting a release that needs the gate: close the PWA on every device, set `REQUIRE_SCHEMA=3` as an environment variable on stack 7 together with the new tag, update the stack, then reopen each device so it loads the new build.
+- Beta runs with `REQUIRE_SCHEMA=4` already (`docker-compose.beta.yml`).
+- Production defaults to `0` (off). When promoting a release that needs the gate: close the PWA on every device, set `REQUIRE_SCHEMA=4` as an environment variable on stack 7 together with the new tag, update the stack, then reopen each device so it loads the new build.
 - To lift it, set it back to `0` (or remove it).
 
 ## Everyday deploys

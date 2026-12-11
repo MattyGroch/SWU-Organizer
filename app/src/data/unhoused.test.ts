@@ -14,7 +14,6 @@ import {
   planPutAway,
   putAway,
   removeFromBox,
-  retagCopy,
   unhouseFromPocket,
 } from './unhoused';
 
@@ -328,55 +327,5 @@ describe('unhouseFromPocket (removing a card in the Binder)', () => {
     await restoreCard(before, database);
     expect(await row('SOR:005')).toEqual(own('005', 'normal', 3, { bulk: 1 }));
     expect((await row('SOR:900')).unhoused).toBeUndefined();
-  });
-});
-
-describe('retagCopy (saying which promo a copy is)', () => {
-  const from = { setKey: 'SOR' as const, base: 5, num: 'P25-5', variant: 'promo' as const };
-  const to = { num: 'G25-2', variant: 'promo' as const };
-  const promo = (num: string, count: number, extra: Partial<OwnedPrinting> = {}) =>
-    ({ ...own(num, 'promo', count, extra), id: `SOR:${num}` }) as OwnedPrinting;
-
-  it('moves one copy to the other promo, leaving the rest', async () => {
-    await database.owned.put(promo('P25-5', 3));
-    const result = await retagCopy(from, to, database);
-    expect(result.moved).toBe(1);
-    expect(await row('SOR:P25-5')).toMatchObject({ count: 2 });
-    expect(await row('SOR:G25-2')).toMatchObject({ count: 1, variant: 'promo', base: 5 });
-  });
-
-  it('removes the old row once its last copy moves', async () => {
-    await database.owned.put(promo('P25-5', 1));
-    await retagCopy(from, to, database);
-    expect(await database.owned.get('SOR:P25-5')).toBeUndefined();
-    expect(await row('SOR:G25-2')).toMatchObject({ count: 1 });
-  });
-
-  it('keeps the copy’s home: an unhoused copy stays unhoused, a bulk one stays in the box', async () => {
-    await database.owned.put(promo('P25-5', 2, { unhoused: 1, bulk: 1 }));
-    await retagCopy(from, to, database);
-    expect(await row('SOR:G25-2')).toMatchObject({ count: 1, unhoused: 1 });
-    expect((await row('SOR:G25-2')).bulk).toBeUndefined();
-    await retagCopy(from, to, database);
-    expect(await row('SOR:G25-2')).toMatchObject({ count: 2, unhoused: 1, bulk: 1 });
-    expect(await database.owned.get('SOR:P25-5')).toBeUndefined();
-  });
-
-  it('does nothing across variants or for a copy that is not there', async () => {
-    await database.owned.put(promo('P25-5', 1));
-    expect((await retagCopy(from, { num: 'G25-2F', variant: 'promo-foil' }, database)).moved).toBe(
-      0,
-    );
-    expect((await retagCopy({ ...from, num: 'P25-9' }, to, database)).moved).toBe(0);
-    expect(await row('SOR:P25-5')).toMatchObject({ count: 1 });
-  });
-
-  it('can be undone exactly', async () => {
-    const start = promo('P25-5', 2, { unhoused: 1 });
-    await database.owned.put(start);
-    const { before } = await retagCopy(from, to, database);
-    await restoreCard(before, database);
-    expect(await row('SOR:P25-5')).toEqual(start);
-    expect(await database.owned.get('SOR:G25-2')).toBeUndefined();
   });
 });

@@ -128,6 +128,18 @@ describe('intake queue', () => {
     expect(await database.owned.get('SOR:298')).toMatchObject({ count: 1, variant: 'hyperspace' });
   });
 
+  it('counts a promo chosen in the review as confirmed, and not a plain printing', async () => {
+    const promo = { setKey: 'SOR' as const, base: 33, num: 'P25-33', variant: 'promo' as const };
+    const first = await queueScan(promo, { database });
+    await queueScan(
+      { setKey: 'SOR' as const, base: 33, num: '033', variant: 'normal' as const },
+      { database },
+    );
+    await commitBatch(first.batchId, { database });
+    expect((await database.owned.get('SOR:P25-33'))?.checked).toBe(true);
+    expect((await database.owned.get('SOR:033'))?.checked).toBeUndefined();
+  });
+
   it('will not move a copy the source does not have', async () => {
     const batchId = await queueDeck(deck, sets, { database });
     const trooper = { batchId, setKey: 'SOR', base: 33 };

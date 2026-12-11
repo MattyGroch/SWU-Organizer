@@ -153,7 +153,7 @@ describe('versioning', () => {
 
     expect(h.fetchFn.mock.calls[0]![1].headers['if-match']).toBe('0');
     // Tells the server this build is current, so a gate on old builds lets it through.
-    expect(h.fetchFn.mock.calls[0]![1].headers['x-swu-schema']).toBe('3');
+    expect(h.fetchFn.mock.calls[0]![1].headers['x-swu-schema']).toBe('4');
     expect(h.engine.getState().versions.SOR).toBe(1);
     expect(h.engine.hasPending()).toBe(false);
 

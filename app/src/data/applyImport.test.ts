@@ -225,6 +225,19 @@ describe('buildExport', () => {
     expect(payload.sets.SOR).toEqual({ '059': 3, '059F': 1 });
   });
 
+  it('keeps a confirmed promo through a backup', async () => {
+    await applyImport(
+      [{ ...printing('SOR', 59, '059', 'normal', 1), checked: true }],
+      'replaceSets',
+      {
+        database,
+      },
+    );
+    const payload = await buildExport(database);
+    expect(payload.sets.SOR).toEqual({ '059': 1, '059@checked': 1 });
+    expect((await database.owned.get('SOR:059'))?.checked).toBe(true);
+  });
+
   it('round-trips through import without losing variants', async () => {
     const original = [
       printing('SOR', 59, '059', 'normal', 3),

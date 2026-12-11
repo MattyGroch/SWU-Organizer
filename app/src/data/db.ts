@@ -42,6 +42,11 @@ export type OwnedPrinting = {
    * until put away. Never more than `count - bulk`, and absent when none are.
    */
   unhoused?: number;
+  /**
+   * A promo whose exact version has been confirmed (see the promo check). Absent means
+   * "recorded, never looked at"; only promos of cards with several promo numbers use it.
+   */
+  checked?: true;
   updatedAt: number;
 };
 
