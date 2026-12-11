@@ -8,7 +8,7 @@ import type { SetKey } from '~/domain/types';
 
 import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
 import { readDeckLibrary, writeDeckLibraryQuietly } from './deckLibrary';
-import { db, printingId, type OwnedPrinting, type SwuDatabase } from './db';
+import { db, emptyOwnedRow, printingId, type OwnedPrinting, type SwuDatabase } from './db';
 import { readPocket, type CardSnapshot } from './pocket';
 
 /**
@@ -103,6 +103,66 @@ export async function removeFromBox(
   return unhoused;
 }
 
+/**
+ * A copy that has arrived but has no home yet: owned, unhoused. For a scanned card found
+ * after its batch was already added (see the put-away corrections).
+ */
+export async function addUnhousedCopy(
+  item: Pick<OwnedPrinting, 'setKey' | 'base' | 'num' | 'variant'>,
+  database: SwuDatabase = db,
+  now = Date.now(),
+): Promise<void> {
+  await database.transaction('rw', database.owned, async () => {
+    const id = printingId(item.setKey, item.num);
+    const row = (await database.owned.get(id)) ?? emptyOwnedRow(item.setKey, item.base, item);
+    await database.owned.put({
+      ...row,
+      count: row.count + 1,
+      unhoused: (row.unhoused ?? 0) + 1,
+      updatedAt: now,
+    });
+  });
+  notifyInventoryChanged(item.setKey);
+}
+
+/** What `houseCopies` did, in copies. */
+export type Housed = { binder: number; bulk: number };
+
+/**
+ * Puts away a stack's own cards: for each printing, only as many unhoused copies as the
+ * stack holds, so other unhoused copies (a card taken out of a deck) wait their turn.
+ * One printing at a time, each planned after the one before is filed.
+ */
+export async function houseCopies(
+  cards: ReadonlyArray<Pick<OwnedPrinting, 'setKey' | 'base' | 'num' | 'variant'>>,
+  quotaOf: (setKey: SetKey, base: number) => number,
+  database: SwuDatabase = db,
+  now = Date.now(),
+): Promise<Housed> {
+  const counts = new Map<string, { item: (typeof cards)[number]; copies: number }>();
+  for (const card of cards) {
+    const key = printingId(card.setKey, card.num);
+    const entry = counts.get(key) ?? { item: card, copies: 0 };
+    entry.copies += 1;
+    counts.set(key, entry);
+  }
+  const housed: Housed = { binder: 0, bulk: 0 };
+  for (const { item, copies } of counts.values()) {
+    const result = await putAway(
+      item,
+      quotaOf(item.setKey, item.base),
+      undefined,
+      database,
+      now,
+      copies,
+    );
+    if (!result) continue;
+    housed.binder += result.binder;
+    housed.bulk += result.bulk + result.bumped.length;
+  }
+  return housed;
+}
+
 export type Dropped = { removed: number; before: CardSnapshot };
 
 /**
@@ -161,7 +221,8 @@ export async function planPutAway(
  * Puts every unhoused copy of one printing away by the pocket rules (or all to the bulk
  * box with `force`). A copy that goes to the binder just stops being unhoused; one that
  * goes to bulk joins the bulk count; a weaker copy bumped by a better one moves to bulk.
- * Returns null, changing nothing, when no copy is unhoused. `before` undoes it.
+ * Returns null, changing nothing, when no copy is unhoused. `before` undoes it. With
+ * `copies`, only that many are put away and the rest stay unhoused.
  */
 export async function putAway(
   item: Pick<OwnedPrinting, 'setKey' | 'base' | 'num' | 'variant'>,
@@ -169,6 +230,7 @@ export async function putAway(
   force?: 'bulk',
   database: SwuDatabase = db,
   now = Date.now(),
+  copies = Infinity,
 ): Promise<PutAway | null> {
   const result = await database.transaction(
     'rw',
@@ -178,12 +240,14 @@ export async function putAway(
       const { rows, pocket } = await readPocket(database, item.setKey, item.base);
       const row = rows.find((r) => r.id === printingId(item.setKey, item.num));
       if (!row?.unhoused) return null;
-      const plan = planHome(pocket, quota, item.variant, row.unhoused, force);
+      const putting = Math.min(row.unhoused, copies);
+      if (putting <= 0) return null;
+      const plan = planHome(pocket, quota, item.variant, putting, force);
 
       const working = new Map(rows.map((r) => [r.id, { ...r }]));
       const mine = working.get(row.id)!;
       mine.bulk = Math.min(mine.bulk ?? 0, mine.count) + plan.bulk;
-      mine.unhoused = 0;
+      mine.unhoused = row.unhoused - putting;
       for (const variant of plan.bumped) {
         const bumped = [...working.values()].find(
           (r) => r.variant === variant && binderPart(r) > 0,

@@ -214,6 +214,11 @@ export async function queueScan(
   });
 }
 
+/** Whether scanned cards are waiting in Intake to be added: false once they are committed. */
+export async function hasOpenScanBatch(database: SwuDatabase = db): Promise<boolean> {
+  return (await database.intakeBatches.toArray()).some((b) => b.kind === 'scan');
+}
+
 /** Takes back one `queueScan`: one fewer copy, and no empty line or batch left behind. */
 export async function unqueueScan(receipt: ScanReceipt, database: SwuDatabase = db): Promise<void> {
   await database.transaction('rw', database.intakeBatches, database.intakeLines, async () => {
@@ -426,8 +431,8 @@ export async function bulkPreview(
 
 /**
  * What a card's binder pocket would hold if everything waiting in Intake went into it:
- * copies whose home is the binder, less those out in built decks, plus every scanned copy
- * queued for it.
+ * copies whose home is the binder, less those out in built decks, plus every copy still
+ * waiting for a home (unhoused) and every scanned copy queued for it.
  * The scanner ranks a new copy against the best `quota` of these; the rest go to bulk on
  * commit.
  */
@@ -439,9 +444,9 @@ export async function queuedPocket(
   const rows = await database.owned.where({ setKey, base }).toArray();
   let home: VariantCounts = {};
   for (const row of rows) {
+    // Unhoused copies count too: they are waiting for the binder like the queued scans.
     const inBulk = Math.min(row.bulk ?? 0, row.count);
-    const loose = Math.min(row.unhoused ?? 0, row.count - inBulk);
-    home = addVariants(home, { [row.variant]: row.count - inBulk - loose });
+    home = addVariants(home, { [row.variant]: row.count - inBulk });
   }
   const held = heldFromBinder(await readLibrary(database), setKey, base);
   let pocket = subtractVariants(home, held);
@@ -530,14 +535,15 @@ export async function commitBatch(
         (line) => line.count > 0,
       );
 
+      const arrivesUnhoused = batch.kind === 'manual' || batch.kind === 'scan';
       const cards = groupLines(lines);
       for (const ofCard of cards.values()) {
         const { setKey, base } = ofCard[0]!;
         const rows = await database.owned.where({ setKey, base }).toArray();
         const next = withLines(rows, ofCard, now);
-        // Cards looked up by hand have no stack to be put away from: they are owned, in
-        // no home yet, and wait on Intake to be put away (see `putAway`).
-        await database.owned.bulkPut(batch.kind === 'manual' ? withUnhoused(next, ofCard) : next);
+        // Loose cards (scanned or looked up by hand) arrive owned but in no home: they are
+        // filed by putting them away, from Intake or by finishing the stack (`putAway`).
+        await database.owned.bulkPut(arrivesUnhoused ? withUnhoused(next, ofCard) : next);
         touched.add(setKey);
         for (const line of ofCard) copies += line.count;
       }
@@ -574,7 +580,7 @@ export async function commitBatch(
         }
       }
 
-      if (quotaOf && batch.kind !== 'manual') {
+      if (quotaOf && !arrivesUnhoused) {
         const keys = [...cards.values()].map((ofCard) => ofCard[0]!);
         toBulk = await spillCards(database, keys, quotaOf, now);
       }
