@@ -1,8 +1,10 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { db } from '~/data/db';
 import { writeDeckLibrary } from '~/data/deckLibrary';
+import { rebuildLedger } from '~/data/ledger';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
 import type { SavedDeck } from '~/domain/decks';
 
@@ -60,6 +62,7 @@ describe('Ledger check', () => {
     await db.open();
     await db.owned.clear();
     await db.deckLibrary.clear();
+    await db.ledger.clear();
   });
 
   it('accounts for every copy and says nothing is wrong on consistent data', async () => {
@@ -91,5 +94,17 @@ describe('Ledger check', () => {
       screen.getByRole('heading', { name: /not in your inventory \(1\)/ }),
     ).toBeInTheDocument();
     expect(await db.owned.get('SOR:059')).toMatchObject({ count: 1 });
+  });
+
+  it('says whether the saved ledger is up to date', async () => {
+    await db.owned.put(own('059', 'normal', 2));
+    render(<LedgerCheckPage sets={sets} />);
+    expect(await screen.findByText(/but 1 rows are behind/)).toBeInTheDocument();
+
+    await rebuildLedger(db);
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(
+      await screen.findByText(/Saved on this device \(1 rows\) and up to date/),
+    ).toBeInTheDocument();
   });
 });
