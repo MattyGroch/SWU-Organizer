@@ -8,7 +8,7 @@ import { addDeckCopies } from '~/data/addMissing';
 import { printingFor } from '~/data/inventory';
 import { rebuildLedger } from '~/data/ledger';
 import { restoreCard } from '~/data/pocket';
-import { planPutAway, putAway } from '~/data/unhoused';
+import { dropUnhoused, planPutAway, putAway, type PutAway as PutAwayResult } from '~/data/unhoused';
 import type { HomePlan } from '~/domain/homePlan';
 import { quotaForCard } from '~/domain/ownership';
 import {
@@ -184,12 +184,73 @@ function NeedsAHome({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
         You own these, but they aren’t in a binder, the bulk box or a deck. Put each one away where
         the binder rules say, or send it to the bulk box.
       </p>
+      {rows.length > 1 && <PutAllAway rows={rows} sets={sets} />}
       <ul className={styles.homeList}>
         {rows.map((row) => (
           <UnhousedItem key={`${row.setKey}:${row.num}`} row={row} sets={sets} />
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Puts every row away by the recommended plan, one printing at a time. Each is planned
+ * after the one before it is filed, so four copies of a card queued apart can't all be
+ * promised the same empty pocket.
+ */
+function PutAllAway({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, LoadedSet> }) {
+  const showToast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  async function putAll() {
+    setBusy(true);
+    const undone: PutAwayResult[] = [];
+    let binder = 0;
+    let bulk = 0;
+    try {
+      for (const row of rows) {
+        const card = sets.get(row.setKey)?.cardsByBase.get(row.base);
+        const result = await putAway(row, card ? quotaForCard(card) : Infinity);
+        if (!result) continue;
+        undone.push(result);
+        binder += result.binder;
+        bulk += result.bulk + result.bumped.length;
+      }
+      await rebuildLedger();
+      if (undone.length === 0) return;
+      showToast({
+        tone: 'success',
+        message: `Put away ${rows.length} ${rows.length === 1 ? 'card' : 'cards'}: ${binder} to the binder, ${bulk} to the bulk box.`,
+        action: {
+          label: 'Undo',
+          onAction: async () => {
+            // Latest first, so a card put away twice is rewound through both steps.
+            for (const result of [...undone].reverse()) await restoreCard(result.before);
+            await rebuildLedger();
+          },
+        },
+      });
+    } catch {
+      await rebuildLedger();
+      showToast({ tone: 'danger', message: 'Could not put every card away.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <p className={styles.orphanActions}>
+      <button
+        type="button"
+        className={styles.primary}
+        disabled={busy}
+        onClick={() => void putAll()}
+      >
+        Put all away
+      </button>
+      <span className={styles.orphanAdvice}>By the recommendations below.</span>
+    </p>
   );
 }
 
@@ -247,6 +308,30 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
     }
   }
 
+  async function drop(n?: number) {
+    setBusy(true);
+    try {
+      const result = await dropUnhoused(row, n);
+      if (!result) return;
+      await rebuildLedger();
+      showToast({
+        tone: 'success',
+        message: `Removed ${result.removed} ${result.removed === 1 ? 'copy' : 'copies'} of ${card?.name ?? `#${row.base}`} (${variantLabel(row.variant)}) from your collection.`,
+        action: {
+          label: 'Undo',
+          onAction: async () => {
+            await restoreCard(result.before);
+            await rebuildLedger();
+          },
+        },
+      });
+    } catch {
+      showToast({ tone: 'danger', message: 'Could not remove that card.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const label = !plan
     ? 'Put away'
     : plan.binder === 0
@@ -281,6 +366,25 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
             onClick={() => void put('bulk')}
           >
             Bulk box instead
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.action}
+          disabled={busy}
+          title="Not really yours (a miscount, or already in your inventory): take it out of the collection"
+          onClick={() => void drop(row.count > 1 ? 1 : undefined)}
+        >
+          {row.count > 1 ? 'Remove one' : 'Remove'}
+        </button>
+        {row.count > 1 && (
+          <button
+            type="button"
+            className={styles.action}
+            disabled={busy}
+            onClick={() => void drop()}
+          >
+            Remove all
           </button>
         )}
       </span>
@@ -412,6 +516,13 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
       const toBulk = report.toBulk
         ? ` ${report.toBulk} ${report.toBulk === 1 ? 'copy goes' : 'copies go'} to the bulk box.`
         : '';
+      if (batch.kind === 'manual') {
+        showToast({
+          tone: 'success',
+          message: `Added ${report.copies} ${report.copies === 1 ? 'card' : 'cards'}. Put ${report.copies === 1 ? 'it' : 'them'} away under “Needs a home”.`,
+        });
+        return;
+      }
       showToast({
         tone: 'success',
         message:

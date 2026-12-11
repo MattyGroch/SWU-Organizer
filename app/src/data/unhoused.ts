@@ -103,6 +103,45 @@ export async function removeFromBox(
   return unhoused;
 }
 
+export type Dropped = { removed: number; before: CardSnapshot };
+
+/**
+ * Takes unhoused copies out of the collection altogether: for cards added by mistake, or a
+ * miscount, that were never filed anywhere. Drops `n` copies of the printing (all of its
+ * unhoused copies by default), never more than are unhoused, and deletes the row if none
+ * are left. Returns null, changing nothing, when no copy is unhoused. `before` undoes it.
+ */
+export async function dropUnhoused(
+  item: Pick<OwnedPrinting, 'setKey' | 'base' | 'num'>,
+  n: number = Infinity,
+  database: SwuDatabase = db,
+  now = Date.now(),
+): Promise<Dropped | null> {
+  const result = await database.transaction(
+    'rw',
+    database.owned,
+    database.deckLibrary,
+    async () => {
+      const { rows } = await readPocket(database, item.setKey, item.base);
+      const row = rows.find((r) => r.id === printingId(item.setKey, item.num));
+      const unhoused = Math.min(row?.unhoused ?? 0, row?.count ?? 0);
+      if (!row || unhoused <= 0 || n <= 0) return null;
+      const removed = Math.min(n, unhoused);
+      const count = row.count - removed;
+      if (count === 0) await database.owned.delete(row.id);
+      else {
+        await database.owned.put({
+          ...withPlaces(row, Math.min(row.bulk ?? 0, count), unhoused - removed, now),
+          count,
+        });
+      }
+      return { removed, before: { setKey: item.setKey, base: item.base, rows } };
+    },
+  );
+  if (result) notifyInventoryChanged(item.setKey);
+  return result;
+}
+
 export type PutAway = HomePlan & { before: CardSnapshot };
 
 /** The plan for one unhoused printing as things stand: what `putAway` would do. */
