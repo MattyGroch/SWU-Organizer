@@ -24,6 +24,13 @@ import { ToastProvider } from '~/ui/Toasts';
 configure({ asyncUtilTimeout: 5000 });
 vi.setConfig({ testTimeout: 20_000 });
 
+/**
+ * How long a deck's status may take to show after a write. Testing Library's default is one
+ * second, which a loaded CI runner has missed ("moves single cards between the box and the
+ * binder" failed once there, though it passes on its own).
+ */
+const UI_SETTLES = 8_000;
+
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), '../../../public');
 
 // SOR #1 Director Krennic (Leader), #19 Security Complex (Base), #33 Death Trooper (Unit).
@@ -96,11 +103,15 @@ const deckItem = (name = 'Krennic Troopers') => {
  * under its new group, so this is also the point after which it is safe to click on it.
  */
 const expectDeckText = (text: string | RegExp, name?: string) =>
-  waitFor(() => expect(within(deckItem(name)).getByText(text)).toBeInTheDocument());
+  waitFor(() => expect(within(deckItem(name)).getByText(text)).toBeInTheDocument(), {
+    timeout: UI_SETTLES,
+  });
 
 /** Waits until the deck sits under the given status section (its heading carries the status). */
 const expectDeckGroup = (group: string, name?: string) =>
-  waitFor(() => expect(deckItem(name).closest(`[data-group="${group}"]`)).not.toBeNull());
+  waitFor(() => expect(deckItem(name).closest(`[data-group="${group}"]`)).not.toBeNull(), {
+    timeout: UI_SETTLES,
+  });
 
 /** Opens a deck row's ⋯ menu so its items can be reached. */
 async function openMenu(user: ReturnType<typeof userEvent.setup>, scope: HTMLElement) {
