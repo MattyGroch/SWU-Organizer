@@ -10,6 +10,7 @@ import { makeInventoryRouter } from './inventories/routes.js'
 import { makeDeckRouter } from './decks/routes.js'
 import { makeShareRouter, makeSharedRouter } from './shares/routes.js'
 import { makeGoogleClient } from './auth/google.js'
+import { requireSchema } from './schemaGate.js'
 
 export type AppDeps = {
   db: Db
@@ -50,8 +51,9 @@ export function makeApp({ db, config, logger }: AppDeps): Express {
       postLoginRedirect: config.POST_LOGIN_REDIRECT,
     }),
   )
-  app.use('/api/inventories', makeInventoryRouter({ db }))
-  app.use('/api/decks', makeDeckRouter({ db }))
+  const schemaGate = requireSchema(config.REQUIRE_SCHEMA)
+  app.use('/api/inventories', schemaGate, makeInventoryRouter({ db }))
+  app.use('/api/decks', schemaGate, makeDeckRouter({ db }))
   app.use('/api/share', makeShareRouter({ db }))
   app.use('/api/shared', makeSharedRouter({ db }))
 

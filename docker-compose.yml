@@ -43,6 +43,9 @@ services:
       - ALLOWED_EMAILS=${ALLOWED_EMAILS}
       - COOKIE_SECURE=true
       - TRUST_PROXY=true
+      # 0 accepts every client. Set it to 3 on the stack when promoting the release that
+      # introduces unhoused copies (docs/deploy.md, "Retiring old devices").
+      - REQUIRE_SCHEMA=${REQUIRE_SCHEMA:-0}
     volumes:
       - /var/config/swu-organizer:/config
     labels:

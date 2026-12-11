@@ -77,7 +77,7 @@ export function LedgerCheckPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
   if (!report) return <p className={styles.lead}>Working it out…</p>;
 
   const { totals, ledger, drift, deckNames, stored } = report;
-  const accounted = totals.binder + totals.bulk + totals.inDecks;
+  const accounted = totals.binder + totals.bulk + totals.unhoused + totals.inDecks;
   const balanced = accounted === totals.owned;
 
   return (
@@ -101,6 +101,8 @@ export function LedgerCheckPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
           <dd>{totals.binder}</dd>
           <dt>In the bulk box</dt>
           <dd>{totals.bulk}</dd>
+          <dt>Needing a home</dt>
+          <dd>{totals.unhoused}</dd>
           <dt>In decks</dt>
           <dd>{totals.inDecks}</dd>
         </dl>

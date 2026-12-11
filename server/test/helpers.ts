@@ -22,10 +22,11 @@ export const TEST_CONFIG: Config = {
   ALLOWED_EMAILS: ['allowed@example.com'],
   COOKIE_SECURE: false,
   TRUST_PROXY: false,
+  REQUIRE_SCHEMA: 0,
 }
 
-export function makeTestApp(db: Db) {
-  return makeApp({ db, config: TEST_CONFIG, logger: silentLogger })
+export function makeTestApp(db: Db, config: Config = TEST_CONFIG) {
+  return makeApp({ db, config, logger: silentLogger })
 }
 
 export function seedUserWithSession(db: Db, email = 'allowed@example.com') {

@@ -418,7 +418,9 @@ export async function queuedPocket(
   const rows = await database.owned.where({ setKey, base }).toArray();
   let home: VariantCounts = {};
   for (const row of rows) {
-    home = addVariants(home, { [row.variant]: row.count - Math.min(row.bulk ?? 0, row.count) });
+    const inBulk = Math.min(row.bulk ?? 0, row.count);
+    const loose = Math.min(row.unhoused ?? 0, row.count - inBulk);
+    home = addVariants(home, { [row.variant]: row.count - inBulk - loose });
   }
   const held = heldFromBinder(await readLibrary(database), setKey, base);
   let pocket = subtractVariants(home, held);

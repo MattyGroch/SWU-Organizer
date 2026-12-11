@@ -44,6 +44,16 @@ describe('deriveLedger', () => {
     expect(at(entries, '5foil', 'bulk')).toBe(1);
   });
 
+  it('gives unhoused copies their own home, apart from the binder and bulk box', () => {
+    const rows = [{ ...owned(5, 'foil', 5, 1), unhoused: 2 }];
+    const ledger = deriveLedger(rows, library());
+    expect(at(ledger.entries, '5foil', 'binder')).toBe(2);
+    expect(at(ledger.entries, '5foil', 'bulk')).toBe(1);
+    expect(at(ledger.entries, '5foil', 'unhoused')).toBe(2);
+    expect(ledgerTotals(rows, ledger)).toMatchObject({ owned: 5, binder: 2, bulk: 1, unhoused: 2 });
+    expect(findDrift(rows, library(), ledger)).toEqual([]);
+  });
+
   it('moves what a deck holds out of the binder and into the deck', () => {
     const lib = library(
       deck('a', [{ setKey: 'SOR', baseNumber: 5, count: 2, variants: { foil: 2 } }], {

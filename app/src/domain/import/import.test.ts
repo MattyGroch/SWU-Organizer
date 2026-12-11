@@ -329,6 +329,17 @@ describe('app JSON import', () => {
     expect(result.deckLibrary).toEqual(decks);
   });
 
+  it('reads unhoused copies, never more than are left after the bulk box', () => {
+    const result = importAppJson(
+      { version: 4, sets: { SOR: { '059': 4, '059@bulk': 1, '059@unhoused': 9, '324F': 2 } } },
+      catalog,
+    );
+    expect(result.skipped).toEqual([]);
+    const byPrinting = Object.fromEntries(result.printings.map((p) => [p.num, p]));
+    expect(byPrinting['059']).toMatchObject({ count: 4, bulk: 1, unhoused: 3 });
+    expect(byPrinting['324F']!.unhoused).toBeUndefined();
+  });
+
   it('has no deck library when the backup has none', () => {
     expect(importAppJson({ version: 4, sets: {} }, catalog).deckLibrary).toBeUndefined();
   });

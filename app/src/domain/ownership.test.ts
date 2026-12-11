@@ -5,7 +5,9 @@ import {
   binderCount,
   cardValue,
   collectionStatus,
+  homesOf,
   indexOwnership,
+  NO_HOMES,
   neededCount,
   ownedFor,
   quotaForCard,
@@ -242,5 +244,56 @@ describe('bulk box', () => {
       row('normal', 1),
       row('hyperspace', 2, 1),
     ]);
+  });
+});
+
+describe('unhoused copies', () => {
+  const row = (
+    variant: 'normal' | 'hyperspace' | 'prestige',
+    count: number,
+    bulk?: number,
+    unhoused?: number,
+  ) => ({
+    base: 59,
+    variant,
+    count,
+    ...(bulk !== undefined && { bulk }),
+    ...(unhoused !== undefined && { unhoused }),
+  });
+
+  it('indexes them apart from the total, the binder and the bulk box', () => {
+    const index = indexOwnership([row('normal', 5, 1, 2), row('hyperspace', 1)]);
+    expect(ownedFor(index, 59)).toEqual({
+      total: 6,
+      byVariant: { normal: 5, hyperspace: 1 },
+      bulkByVariant: { normal: 1 },
+      unhousedByVariant: { normal: 2 },
+    });
+  });
+
+  it('leaves them out of the binder pocket and out of the bulk box', () => {
+    const counts = ownedFor(indexOwnership([row('normal', 5, 1, 2)]), 59);
+    expect(homesOf(counts)).toEqual({ binder: { normal: 2 }, bulk: { normal: 1 } });
+    expect(pocketCounts(counts, NO_HOMES).byVariant).toEqual({ normal: 2 });
+    expect(boxCounts(counts, NO_HOMES)).toEqual({ normal: 1 });
+  });
+
+  it('never counts more unhoused than are left after the bulk box', () => {
+    const counts = ownedFor(indexOwnership([row('normal', 3, 2, 5)]), 59);
+    expect(counts.unhousedByVariant).toEqual({ normal: 1 });
+    expect(homesOf(counts).binder).toEqual({ normal: 0 });
+  });
+
+  it('does not count them toward the playset, and does not spill them', () => {
+    // Three Normal copies are in the pocket; the four unhoused ones are waiting.
+    expect(spillToBulk([row('normal', 7, undefined, 4)], 3)).toEqual([
+      row('normal', 7, undefined, 4),
+    ]);
+    // With the pocket over its playset, the spill takes from the pocket's copies only.
+    expect(spillToBulk([row('normal', 6, undefined, 1)], 3)).toEqual([row('normal', 6, 2, 1)]);
+  });
+
+  it('changes nothing for rows that have none', () => {
+    expect(ownedFor(indexOwnership([row('normal', 3, 1)]), 59).unhousedByVariant).toBeUndefined();
   });
 });

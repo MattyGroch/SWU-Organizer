@@ -11,6 +11,8 @@ export type ImportedPrinting = {
   count: number;
   /** How many of `count` live in the bulk box. Only this app's own backups say. */
   bulk?: number;
+  /** How many of `count` have no home yet. Only this app's own backups say. */
+  unhoused?: number;
 };
 
 export type SkipReason =
