@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { db, printingId } from '~/data/db';
 import { readDeckLibrary } from '~/data/deckLibrary';
+import { putAway } from '~/data/unhoused';
 import { buildRouter } from '~/router';
 import { ToastProvider } from '~/ui/Toasts';
 
@@ -466,8 +467,11 @@ describe('decks tab, end to end', () => {
     await user.click(
       within(myDecks()).getByRole('button', { name: /Take one Death Trooper out of the box/ }),
     );
+    // The copy is still owned, but it has no home until it is put away from Intake.
     expect(await within(myDecks()).findByText('1 owned elsewhere')).toBeInTheDocument();
+    expect(await db.owned.get(printingId('SOR', '033'))).toMatchObject({ count: 3, unhoused: 1 });
 
+    await putAway({ setKey: 'SOR', base: 33, num: '033', variant: 'normal' }, 3);
     await user.click(
       within(myDecks()).getByRole('button', { name: /Put one Death Trooper from the binder/ }),
     );

@@ -262,7 +262,17 @@ export type DeckStatus =
       missingUnowned: number;
     };
 
-export function deckStatus(deck: SavedDeck, library: DeckLibrary, homes: HomeLookup): DeckStatus {
+/**
+ * `unhoused` says how many copies of a card are owned but waiting for a home (taken out of
+ * a deck, say). A deck can't take one until it is put away, but it is not a copy you lack,
+ * so it counts as owned elsewhere rather than not owned.
+ */
+export function deckStatus(
+  deck: SavedDeck,
+  library: DeckLibrary,
+  homes: HomeLookup,
+  unhoused?: OwnedLookup,
+): DeckStatus {
   if (!deck.constructed) return { state: 'unbuilt' };
 
   const inBox = inBoxCounts(deck, library);
@@ -285,6 +295,9 @@ export function deckStatus(deck: SavedDeck, library: DeckLibrary, homes: HomeLoo
     short -= fromBinder;
     const fromBulk = Math.min(short, bulk);
     short -= fromBulk;
+    const fromUnhoused = Math.min(short, unhoused?.(setKey, baseNumber) ?? 0);
+    short -= fromUnhoused;
+    missingOwned += fromUnhoused;
     const fromPrecon = Math.min(short, inPrecons.get(key) ?? 0);
     missingOwned += fromBinder;
     missingInBulk += fromBulk;

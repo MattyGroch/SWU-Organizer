@@ -133,7 +133,7 @@ export function DeckEditor({
   /** Saves an edited list; the page passes one that knows the precons. */
   saveEdit?: (deckId: string, edit: DeckEdit, quotaOf: QuotaOf) => Promise<number>;
 }) {
-  const { lookup, setOrder, owned, homes, quotaOf } = useDeckCollection(
+  const { lookup, setOrder, owned, homes, unhoused, quotaOf } = useDeckCollection(
     sets,
     binderOwnership,
     library,
@@ -262,6 +262,7 @@ export function DeckEditor({
       after.customDecks.find((d) => d.id === deck.id)!,
       after,
       homes,
+      unhoused,
     );
     showToast({
       tone: 'success',

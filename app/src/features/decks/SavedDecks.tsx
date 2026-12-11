@@ -61,6 +61,8 @@ type Props = {
   owned: OwnedLookup;
   /** The same, per home and printing. */
   homes: HomeLookup;
+  /** Copies owned but waiting for a home: not available to a deck, but not missing. */
+  unhoused?: OwnedLookup;
   /** What a deck could still take: in the binder or the bulk box, not in a deck. */
   pullable: OwnedLookup;
   onUpdate: (id: string, patch: DeckPatch) => void;
@@ -112,6 +114,7 @@ export function SavedDecks({
   lookup,
   owned,
   homes,
+  unhoused,
   pullable,
   prestigePrices,
   onUpdate,
@@ -137,7 +140,7 @@ export function SavedDecks({
   const preconNames = new Map(
     decks.flatMap((deck) => (deck.precon ? [[deck.precon, deck.name] as const] : [])),
   );
-  const statusOf = (deck: SavedDeck) => deckStatus(deck, library, homes);
+  const statusOf = (deck: SavedDeck) => deckStatus(deck, library, homes, unhoused);
   const neededOf = (deck: SavedDeck) => cardsNeeded(deck, owned);
   const groups = groupDecks(decks, statusOf, neededOf);
   const mine = decks.filter((deck) => !deck.precon);

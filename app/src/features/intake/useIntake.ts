@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 
-import { db, type IntakeBatch, type IntakeLine } from '~/data/db';
-import { onDeckLibraryChanged, onInventoryChanged } from '~/data/changes';
+import { db, type IntakeBatch, type IntakeLine, type LedgerRecord } from '~/data/db';
+import { onDeckLibraryChanged, onInventoryChanged, onLedgerRebuilt } from '~/data/changes';
 import { readDeckLibrary } from '~/data/deckLibrary';
 import { findOrphans, orphanCount, type Orphan } from '~/domain/ledger';
 
@@ -144,3 +144,54 @@ export function useOrphanCount(): number {
 const sameOrphans = (a: Orphan[], b: Orphan[]) => JSON.stringify(a) === JSON.stringify(b);
 
 const NO_ORPHANS: Orphan[] = [];
+
+/** One printing's unhoused copies, as the ledger holds them. */
+export type UnhousedRow = Pick<LedgerRecord, 'setKey' | 'base' | 'num' | 'variant' | 'count'>;
+
+async function loadUnhoused(): Promise<UnhousedRow[]> {
+  const rows = await db.ledger.where('home').equals('unhoused').toArray();
+  return rows
+    .map(({ setKey, base, num, variant, count }) => ({ setKey, base, num, variant, count }))
+    .sort(
+      (a, b) => a.setKey.localeCompare(b.setKey) || a.base - b.base || a.num.localeCompare(b.num),
+    );
+}
+
+/**
+ * Owned copies with no home yet, read from the ledger. There is no database observer: it
+ * loads once, then again whenever the ledger is rebuilt (which follows every write to the
+ * collection or decks, a sync pull included) and when the tab regains focus.
+ */
+export function useUnhousedRows(): UnhousedRow[] {
+  const [rows, setRows] = useState<UnhousedRow[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      void loadUnhoused().then((found) => {
+        if (!cancelled)
+          setRows((prev) => (JSON.stringify(prev) === JSON.stringify(found) ? prev : found));
+      });
+    };
+    load();
+    const stop = onLedgerRebuilt(load);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    window.addEventListener('focus', load);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      stop();
+      window.removeEventListener('focus', load);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  return rows;
+}
+
+/** Just the count, for the nav badge: the same reads as `useUnhousedRows`. */
+export function useUnhousedCount(): number {
+  return useUnhousedRows().reduce((sum, row) => sum + row.count, 0);
+}

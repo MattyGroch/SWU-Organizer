@@ -67,6 +67,14 @@ export function useDeckCollection(
     },
     [binderOwnership],
   );
+  /** Copies owned but waiting for a home, such as one taken out of a deck. */
+  const unhoused = useMemo<OwnedLookup>(
+    () => (setKey, base) => {
+      const byVariant = binderOwnership.get(setKey)?.get(base)?.unhousedByVariant;
+      return byVariant ? Object.values(byVariant).reduce((sum, n) => sum + (n ?? 0), 0) : 0;
+    },
+    [binderOwnership],
+  );
   /** What a deck could still take: in the binder or the bulk box, not in a deck. */
   const pullable = useMemo<OwnedLookup>(() => {
     const free = available(homes, library);
@@ -104,5 +112,5 @@ export function useDeckCollection(
     [sets],
   );
 
-  return { lookup, setOrder, owned, homes, pullable, quotaOf, prestigePrices };
+  return { lookup, setOrder, owned, homes, unhoused, pullable, quotaOf, prestigePrices };
 }

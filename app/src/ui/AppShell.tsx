@@ -3,7 +3,7 @@ import { type ReactNode } from 'react';
 
 import { AccountMenu } from '~/features/account/AccountMenu';
 import { FirstSyncDialog } from '~/features/account/FirstSyncDialog';
-import { useIntakeCount, useOrphanCount } from '~/features/intake/useIntake';
+import { useIntakeCount, useOrphanCount, useUnhousedCount } from '~/features/intake/useIntake';
 
 import styles from './AppShell.module.css';
 import { StorageBanner } from './StorageBanner';
@@ -14,7 +14,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const beta = isBetaHost();
   const queued = useIntakeCount();
   const orphans = useOrphanCount();
-  const waiting = queued + orphans;
+  const unhoused = useUnhousedCount();
+  const waiting = queued + orphans + unhoused;
+  const needHome = orphans + unhoused;
   // The binder's selected-card panel and the inventory sub-nav pin just below the header.
   const header = usePublishedHeight<HTMLElement>('--app-header-height');
   return (
@@ -47,8 +49,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span
                 className={styles.count}
                 aria-label={
-                  orphans > 0
-                    ? `, ${queued} cards waiting, ${orphans} cards need a home`
+                  needHome > 0
+                    ? `, ${queued} cards waiting, ${needHome} cards need a home`
                     : `, ${queued} cards waiting`
                 }
               >

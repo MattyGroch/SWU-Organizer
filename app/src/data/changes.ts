@@ -14,6 +14,7 @@ type VoidListener = () => void;
 
 const inventoryListeners = new Set<SetListener>();
 const deckListeners = new Set<VoidListener>();
+const ledgerListeners = new Set<VoidListener>();
 
 export function onInventoryChanged(listener: SetListener): () => void {
   inventoryListeners.add(listener);
@@ -33,8 +34,19 @@ export function notifyDeckLibraryChanged(): void {
   for (const listener of deckListeners) listener();
 }
 
+/** Fires after the stored ledger has been rebuilt, so screens that read it can refresh. */
+export function onLedgerRebuilt(listener: VoidListener): () => void {
+  ledgerListeners.add(listener);
+  return () => void ledgerListeners.delete(listener);
+}
+
+export function notifyLedgerRebuilt(): void {
+  for (const listener of ledgerListeners) listener();
+}
+
 /** Test helper: drop every listener so suites do not leak into one another. */
 export function resetChangeListeners(): void {
   inventoryListeners.clear();
   deckListeners.clear();
+  ledgerListeners.clear();
 }

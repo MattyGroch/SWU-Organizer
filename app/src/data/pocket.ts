@@ -30,7 +30,7 @@ import { heldFromBinder, readLibrary } from './spill';
 /** A card's rows as they were before an edit, so it can be undone. */
 export type CardSnapshot = { setKey: SetKey; base: number; rows: OwnedPrinting[] };
 
-async function readPocket(database: SwuDatabase, setKey: SetKey, base: number) {
+export async function readPocket(database: SwuDatabase, setKey: SetKey, base: number) {
   const rows = await database.owned.where({ setKey, base }).toArray();
   const held = heldFromBinder(await readLibrary(database), setKey, base);
   const pocket = pocketCounts(ownedFor(indexOwnership(rows), base), { binder: held, bulk: {} });
