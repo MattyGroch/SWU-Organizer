@@ -85,12 +85,6 @@ export function IntakePage({ sets }: Props) {
 
       <AddByHand sets={sets} />
 
-      {unhoused.length > 0 && <NeedsAHome rows={unhoused} sets={sets} />}
-
-      {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
-
-      <StackList />
-
       {!loading && batches.length === 0 && (
         <div className={styles.empty}>
           <p>
@@ -106,6 +100,12 @@ export function IntakePage({ sets }: Props) {
       {batches.map((batch) => (
         <Batch key={batch.id} batch={batch} sets={sets} />
       ))}
+
+      {unhoused.length > 0 && <NeedsAHome rows={unhoused} sets={sets} />}
+
+      {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
+
+      <StackList />
     </div>
   );
 }
@@ -257,7 +257,7 @@ function PutAllAway({ rows, sets }: { rows: UnhousedRow[]; sets: Map<SetKey, Loa
   }
 
   return (
-    <p className={styles.orphanActions}>
+    <p className={`${styles.orphanActions} ${styles.putAll}`}>
       <button type="button" className={styles.primary} disabled={busy} onClick={() => void walk()}>
         Put all away
       </button>
