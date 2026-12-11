@@ -594,7 +594,7 @@ function Batch({ batch, sets }: { batch: BatchWithLines; sets: Map<SetKey, Loade
               <th scope="col">Card</th>
               {qtyFirst ? (
                 <>
-                  <th scope="col" className={styles.center}>
+                  <th scope="col" className={`${styles.center} ${styles.qtyCol}`}>
                     Qty
                   </th>
                   <th scope="col" className={styles.wideOnly}>
