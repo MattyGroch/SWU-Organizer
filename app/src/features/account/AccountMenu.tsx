@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 
 import { SIGN_IN_URL } from '~/data/sync/account';
 import { CollectionImportDialog } from '~/features/import/CollectionImportDialog';
+import { RestorePointsDialog } from '~/features/restore/RestorePointsDialog';
 import { ShareDialog } from '~/features/share/ShareDialog';
 import { isBetaHost } from '~/ui/isBetaHost';
 
@@ -32,6 +33,7 @@ export function AccountMenu() {
   const { account, status, lastSyncedAt, syncNow, signOut } = useSync();
   const menuRef = useRef<HTMLDetailsElement>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
 
   if (account === undefined) return null;
@@ -124,6 +126,16 @@ export function AccountMenu() {
           <div className={styles.dataSection}>
             <p className={styles.sectionLabel}>Your data</p>
             {importButton}
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => {
+                if (menuRef.current) menuRef.current.open = false;
+                setRestoreOpen(true);
+              }}
+            >
+              Restore points
+            </button>
             {isBetaHost() && (
               <a className={styles.button} href="/ledger-check">
                 Ledger check
@@ -146,6 +158,7 @@ export function AccountMenu() {
         </div>
       </details>
       {importOpen && <CollectionImportDialog onClose={() => setImportOpen(false)} />}
+      {restoreOpen && <RestorePointsDialog onClose={() => setRestoreOpen(false)} />}
       {shareOpen && <ShareDialog onClose={() => setShareOpen(false)} />}
     </>
   );
