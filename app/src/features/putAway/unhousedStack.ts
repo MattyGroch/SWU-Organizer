@@ -39,16 +39,20 @@ export async function startUnhousedWalk(
     );
   const entries: ScanEntry[] = [];
   const pockets = new Map<string, Awaited<ReturnType<typeof readPocket>>['pocket']>();
+  const fixeds = new Map<string, Awaited<ReturnType<typeof readPocket>>['fixed']>();
   for (const row of waiting) {
     const copies = Math.min(row.unhoused ?? 0, row.count) - (covered.get(row.id) ?? 0);
     if (copies <= 0) continue;
     const key = `${row.setKey}:${row.base}`;
-    let pocket = pockets.get(key) ?? (await readPocket(database, row.setKey, row.base)).pocket;
+    const read = pockets.has(key) ? undefined : await readPocket(database, row.setKey, row.base);
+    let pocket = pockets.get(key) ?? read!.pocket;
+    const fixed = fixeds.get(key) ?? read?.fixed ?? {};
+    fixeds.set(key, fixed);
     const set = sets.get(row.setKey);
     const card = set?.cardsByBase.get(row.base);
     const quota = card ? quotaForCard(card) : Infinity;
     for (let i = 0; i < copies; i++) {
-      const room = pocketRoom(pocket, quota, row.variant);
+      const room = pocketRoom(pocket, quota, row.variant, fixed);
       const printing = { setKey: row.setKey, base: row.base, num: row.num, variant: row.variant };
       entries.push(stackEntry({ chosen: printing, question: null, room }, set));
       if (room.kind === 'upgrade') {

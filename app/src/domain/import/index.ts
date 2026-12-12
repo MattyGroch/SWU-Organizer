@@ -1,5 +1,10 @@
 import { parseDeckLibrary } from '~/domain/decks';
-import { BULK_KEY_SUFFIX, CHECKED_KEY_SUFFIX, UNHOUSED_KEY_SUFFIX } from '~/domain/ownership';
+import {
+  BULK_KEY_SUFFIX,
+  CHECKED_KEY_SUFFIX,
+  KEEPOUT_KEY_SUFFIX,
+  UNHOUSED_KEY_SUFFIX,
+} from '~/domain/ownership';
 
 import { parseCsv, type CsvTable } from './csv';
 import { PrintingResolver, type CatalogLookup } from './resolve';
@@ -217,6 +222,7 @@ export function importAppJson(payload: unknown, catalog: CatalogLookup): ImportR
   const bulk = new Map<string, number>();
   const unhoused = new Map<string, number>();
   const checked = new Set<string>();
+  const keepOut = new Set<string>();
 
   for (const [setKey, inventory] of Object.entries(payload.sets)) {
     if (!isRecord(inventory)) {
@@ -229,6 +235,10 @@ export function importAppJson(payload: unknown, catalog: CatalogLookup): ImportR
       }
       if (num.endsWith(UNHOUSED_KEY_SUFFIX)) {
         unhoused.set(`${setKey}:${num.slice(0, -UNHOUSED_KEY_SUFFIX.length)}`, Number(count) || 0);
+        continue;
+      }
+      if (num.endsWith(KEEPOUT_KEY_SUFFIX)) {
+        if (Number(count) > 0) keepOut.add(`${setKey}:${num.slice(0, -KEEPOUT_KEY_SUFFIX.length)}`);
         continue;
       }
       if (num.endsWith(CHECKED_KEY_SUFFIX)) {
@@ -248,6 +258,7 @@ export function importAppJson(payload: unknown, catalog: CatalogLookup): ImportR
         ...(inBulk > 0 && { bulk: inBulk }),
         ...(loose > 0 && { unhoused: loose }),
         ...(checked.has(`${p.setKey}:${p.num}`) && { checked: true as const }),
+        ...(keepOut.has(`${p.setKey}:${p.num}`) && { keepOut: true as const }),
       };
     }),
     recognized: resolver.recognized,

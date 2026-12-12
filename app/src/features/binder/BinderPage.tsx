@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { defaultPrinting, printingFor } from '~/data/inventory';
 import { addToBulk, addToPocket, fillPocket, restoreCard } from '~/data/pocket';
+import { setKeepOut } from '~/data/keepOut';
 import { unhouseFromPocket } from '~/data/unhoused';
 import {
   setNameWithoutKey,
@@ -271,6 +272,26 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
       else adjustCopies(card, printing, delta);
     },
     [binder.active, adjustCopies, unhouse],
+  );
+
+  const toggleKeepOut = useCallback(
+    (printing: Printing, keepOut: boolean) => {
+      const card = binder.active?.card;
+      void setKeepOut(set.setKey, printing.num, keepOut).then((changed) => {
+        if (!changed) return;
+        showToast({
+          tone: 'info',
+          message: keepOut
+            ? `${card?.Name ?? 'This card'} (${printing.num}) is kept out of decks. Copies already in a deck stay there.`
+            : `${card?.Name ?? 'This card'} (${printing.num}) can go into decks again.`,
+          action: {
+            label: 'Undo',
+            onAction: () => void setKeepOut(set.setKey, printing.num, !keepOut),
+          },
+        });
+      });
+    },
+    [binder.active, set.setKey, showToast],
   );
 
   const adjustVariant = useCallback(
@@ -699,6 +720,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
           }
           onAdjust={readOnly ? undefined : adjustDefault}
           onAdjustPrinting={readOnly ? undefined : adjustPrinting_}
+          onToggleKeepOut={readOnly ? undefined : toggleKeepOut}
           linkDecks={!shared}
           promoArt={
             binder.active

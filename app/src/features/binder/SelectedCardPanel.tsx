@@ -32,6 +32,8 @@ type Props = {
   /** Absent when read-only (a share link): the counts show, with nothing to change them. */
   onAdjust?: (delta: number) => void;
   onAdjustPrinting?: (printing: Printing, delta: number) => void;
+  /** Absent when read-only: which printings are kept out of decks shows, with no toggle. */
+  onToggleKeepOut?: (printing: Printing, keepOut: boolean) => void;
   /** Absent when the decks aren't yours to open (a share link): their names show as text. */
   linkDecks?: boolean;
   /** The promo picture chosen for this card's binder pocket, if any. */
@@ -58,6 +60,7 @@ export function SelectedCardPanel({
   quota,
   onAdjust,
   onAdjustPrinting,
+  onToggleKeepOut,
   promoArt,
   onChoosePromoArt,
   linkDecks = true,
@@ -82,7 +85,14 @@ export function SelectedCardPanel({
   // A card with several promo numbers shows each as its own printing, with its own count.
   const exact = set.exactByBase.get(card.Number) ?? [];
   const several = exact.some((p, i) => exact.findIndex((q) => q.variant === p.variant) !== i);
-  const byNum = several ? pocketByNum(counts, pocket.byVariant, exact) : undefined;
+  const keptOut = new Set(counts.keepOutNums ?? []);
+  // Deck copies come off allowed printings first, so a kept-out one keeps its place.
+  const deckOrder = [...exact].sort(
+    (a, b) => Number(keptOut.has(a.num)) - Number(keptOut.has(b.num)),
+  );
+  const byNum = several ? pocketByNum(counts, pocket.byVariant, deckOrder) : undefined;
+  const owns = (p: Printing) =>
+    (counts.byNum ? (counts.byNum[p.num] ?? 0) : (counts.byVariant[p.variant] ?? 0)) > 0;
 
   return (
     <div className={styles.panel}>
@@ -204,6 +214,9 @@ export function SelectedCardPanel({
         byNum={byNum}
         cardName={card.Name}
         onAdjust={onAdjustPrinting}
+        keptOut={keptOut}
+        canKeepOut={owns}
+        onToggleKeepOut={onToggleKeepOut}
         prices={set.prices}
         promoArt={promoArt}
         onChoosePromoArt={onChoosePromoArt}

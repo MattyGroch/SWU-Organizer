@@ -238,6 +238,19 @@ describe('buildExport', () => {
     expect((await database.owned.get('SOR:059'))?.checked).toBe(true);
   });
 
+  it('keeps a printing kept out of decks through a backup', async () => {
+    await applyImport(
+      [{ ...printing('SOR', 59, '059', 'normal', 1), keepOut: true }],
+      'replaceSets',
+      {
+        database,
+      },
+    );
+    const payload = await buildExport(database);
+    expect(payload.sets.SOR).toEqual({ '059': 1, '059@keepout': 1 });
+    expect((await database.owned.get('SOR:059'))?.keepOut).toBe(true);
+  });
+
   it('round-trips through import without losing variants', async () => {
     const original = [
       printing('SOR', 59, '059', 'normal', 3),

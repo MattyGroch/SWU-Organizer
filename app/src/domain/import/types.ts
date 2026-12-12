@@ -15,6 +15,8 @@ export type ImportedPrinting = {
   unhoused?: number;
   /** The promo's exact version was confirmed. Only this app's own backups say. */
   checked?: true;
+  /** The printing is kept out of decks. Only this app's own backups say. */
+  keepOut?: true;
 };
 
 export type SkipReason =

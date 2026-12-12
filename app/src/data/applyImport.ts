@@ -3,6 +3,7 @@ import { BACKUP_VERSION, type ImportedPrinting } from '~/domain/import';
 import {
   BULK_KEY_SUFFIX,
   CHECKED_KEY_SUFFIX,
+  KEEPOUT_KEY_SUFFIX,
   spillToBulk,
   UNHOUSED_KEY_SUFFIX,
 } from '~/domain/ownership';
@@ -63,6 +64,7 @@ function combineDuplicates(printings: readonly ImportedPrinting[]): ImportedPrin
             bulk: (seen.bulk ?? 0) + (printing.bulk ?? 0),
             unhoused: (seen.unhoused ?? 0) + (printing.unhoused ?? 0),
             ...((seen.checked || printing.checked) && { checked: true as const }),
+            ...((seen.keepOut || printing.keepOut) && { keepOut: true as const }),
           }
         : { ...printing },
     );
@@ -146,6 +148,7 @@ export async function applyImport(
         ...(bulk > 0 && { bulk }),
         ...(unhoused > 0 && { unhoused }),
         ...((row?.checked || printing.checked) && { checked: true as const }),
+        ...((row?.keepOut || printing.keepOut) && { keepOut: true as const }),
         updatedAt: now,
       });
     }
@@ -206,6 +209,7 @@ export async function buildExport(
     if (row.bulk) set[row.num + BULK_KEY_SUFFIX] = row.bulk;
     if (row.unhoused) set[row.num + UNHOUSED_KEY_SUFFIX] = row.unhoused;
     if (row.checked) set[row.num + CHECKED_KEY_SUFFIX] = 1;
+    if (row.keepOut) set[row.num + KEEPOUT_KEY_SUFFIX] = 1;
   }
   const libraryRow = await database.deckLibrary.get('library');
   return {

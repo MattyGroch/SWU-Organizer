@@ -111,6 +111,8 @@ The Binder tab loses its write actions, and today the scanner isn't the only way
 
 **Promos you already have.** Existing promo rows sit under the first number. A **Promos to confirm** list on Intake shows each owned promo of a card with several promo numbers. You pick which you hold, and the count moves to that row. It changes nothing until you confirm one, and never guesses.
 
+**How keep-out was built (5b).** Decks and pockets are derived at variant level, and a deck taken apart changes no owned row, so keep-out works where copies are *offered*: a build is only offered the copies of printings that are not kept out (`pullableHomes`), and the put-away and scan rules skip a kept-out copy when choosing which one a better printing displaces (`pocketRoom`'s `fixed`). Copies already in a deck stay there. The one case it does not cover is "take from other decks" for a kept-out printing that a deck already holds, since a deck doesn't say which promo it has; that is what the next item would fix, and it is skipped until it matters.
+
 **Decks record the exact promo (5c).** A built deck's box records which promo number each copy is, so deconstructing returns it to the same row and the ledger check can match them. A deck that doesn't say keeps today's behaviour.
 
 **Order and size**

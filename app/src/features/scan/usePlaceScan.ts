@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 
-import { queuedPocket, queueScan, type ScanReceipt } from '~/data/intake';
+import { queuedFixed, queuedPocket, queueScan, type ScanReceipt } from '~/data/intake';
 import { addUnhousedCopy } from '~/data/unhoused';
 import type { ScanEntry } from '~/data/stacks';
 import type { LoadedSet, VariantSlug } from '~/domain/catalog';
@@ -35,6 +35,7 @@ export function usePlaceScan(
         await queuedPocket(printing.setKey, printing.base),
         quota,
         printing.variant,
+        await queuedFixed(printing.setKey, printing.base),
       );
       return { receipt: await queueScan(printing), room: room.kind === 'room' ? null : room };
     },
@@ -59,6 +60,7 @@ export function usePlaceCommitted(
           await queuedPocket(printing.setKey, printing.base),
           quotaForCard({ type: card.Type, maxCopies: card.MaxCopies }),
           printing.variant,
+          await queuedFixed(printing.setKey, printing.base),
         );
         room = found.kind === 'room' ? null : found;
       }
