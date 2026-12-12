@@ -29,6 +29,7 @@ const lof = toLoadedSet(
         printings: [
           { num: '039', variant: 'normal' },
           { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+          { num: 'P25-95F', variant: 'promo-foil', aliases: ['G25-2F'] },
         ],
       },
     ],
@@ -95,6 +96,16 @@ describe('Promo check', () => {
     expect(tiles[1]!.querySelector('img')).toHaveAttribute('src', '/card-art/G25/2.png');
     expect(within(tiles[0]!).getByText('Recorded now')).toBeInTheDocument();
     expect(within(tiles[1]!).queryByText('Recorded now')).not.toBeInTheDocument();
+  });
+
+  it('shows a foil promo with its plain promo’s picture, which is the only one that exists', async () => {
+    await db.owned.put(row(1, { id: 'LOF:P25-95F', num: 'P25-95F', variant: 'promo-foil' }));
+    renderCheck();
+    const tiles = within(await screen.findByRole('list', { name: 'Versions' })).getAllByRole(
+      'listitem',
+    );
+    expect(tiles[0]!.querySelector('img')).toHaveAttribute('src', '/card-art/P25/95.png');
+    expect(tiles[1]!.querySelector('img')).toHaveAttribute('src', '/card-art/G25/2.png');
   });
 
   it('confirms what is recorded with "Looks right", changing nothing else', async () => {
