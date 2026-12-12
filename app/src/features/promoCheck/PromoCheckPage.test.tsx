@@ -48,14 +48,37 @@ const row = (count: number, extra: object = {}) => ({
   ...extra,
 });
 
-function renderCheck() {
+function renderCheck(card?: {
+  setKey: 'SEC';
+  base: number;
+  printings: { num: string; variant: string; aliases?: string[] }[];
+}) {
+  const set = card
+    ? toLoadedSet(
+        parseSetCatalog({
+          setKey: card.setKey,
+          label: card.setKey,
+          cards: [
+            {
+              base: card.base,
+              name: 'C-3PO',
+              type: 'Unit',
+              aspects: [],
+              printings: card.printings,
+            },
+          ],
+        }),
+        new Map(),
+      )
+    : lof;
+  const key = card?.setKey ?? 'LOF';
   const root = createRootRoute();
   const check = createRoute({
     getParentRoute: () => root,
     path: '/promo-check',
     component: () => (
       <ToastProvider>
-        <PromoCheckPage sets={new Map([['LOF', lof]])} />
+        <PromoCheckPage sets={new Map([[key, set]])} />
       </ToastProvider>
     ),
   });
@@ -106,6 +129,36 @@ describe('Promo check', () => {
     );
     expect(tiles[0]!.querySelector('img')).toHaveAttribute('src', '/card-art/P25/95.png');
     expect(tiles[1]!.querySelector('img')).toHaveAttribute('src', '/card-art/G25/2.png');
+  });
+
+  it('borrows the plain promo’s picture for a foil alias whose own number has none', async () => {
+    // SEC C-3PO: the foil is SECOP-27 (has art); its aliases are the foils of the plain promos.
+    await db.owned.put({
+      id: 'SEC:SECOP-27',
+      setKey: 'SEC',
+      base: 93,
+      num: 'SECOP-27',
+      variant: 'promo-foil',
+      count: 1,
+      updatedAt: 1,
+    });
+    renderCheck({
+      setKey: 'SEC',
+      base: 93,
+      printings: [
+        { num: '093', variant: 'normal' },
+        { num: 'SECOP-07', variant: 'promo', aliases: ['C25-5'] },
+        { num: 'SECOP-27', variant: 'promo-foil', aliases: ['C25-5F', 'SECOP-07F'] },
+      ],
+    });
+    const tiles = within(await screen.findByRole('list', { name: 'Versions' })).getAllByRole(
+      'listitem',
+    );
+    expect(tiles.map((t) => t.querySelector('img')?.getAttribute('src'))).toEqual([
+      '/card-art/SECOP/27.png',
+      '/card-art/C25/5.png',
+      '/card-art/SECOP/07.png',
+    ]);
   });
 
   it('confirms what is recorded with "Looks right", changing nothing else', async () => {
