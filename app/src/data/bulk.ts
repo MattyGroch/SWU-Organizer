@@ -18,6 +18,7 @@ import {
   type SwuDatabase,
 } from './db';
 import { defaultPrinting } from './inventory';
+import { labelled } from './changeLog';
 
 /**
  * Bulk edits and resets, each undoable.
@@ -86,7 +87,7 @@ async function unbuildDecksHolding(
  * - `remove` — one copy, plainest printing first.
  * - `clear` — every printing of the card.
  */
-export async function bulkAdjust(
+async function bulkAdjustImpl(
   set: LoadedSet,
   bases: readonly number[],
   action: BulkAction,
@@ -160,7 +161,7 @@ export async function bulkAdjust(
 }
 
 /** Empties one set, or the whole collection when `setKey` is omitted. */
-export async function resetCollection(
+async function resetCollectionImpl(
   setKey: SetKey | undefined,
   { unbuildDecks = false, database = db, now = Date.now() }: Options = {},
 ): Promise<BulkResult> {
@@ -173,7 +174,7 @@ export async function resetCollection(
       ? await database.owned.where('setKey').equals(setKey).toArray()
       : await database.owned.toArray();
     if (setKey) await database.owned.where('setKey').equals(setKey).delete();
-    else await database.owned.clear();
+    else await database.owned.toCollection().delete();
 
     if (unbuildDecks) {
       const result = await unbuildDecksHolding(
@@ -201,7 +202,7 @@ export async function resetCollection(
  * in the box, since bulk copies out in decks are not there to hand over. Binder copies are
  * never touched. Returns how many copies went, and what to restore on Undo.
  */
-export async function removeFromBulkBox(
+async function removeFromBulkBoxImpl(
   setKey: SetKey,
   base: number,
   remove: VariantCounts,
@@ -226,7 +227,7 @@ export type BulkBoxRemoval = { setKey: SetKey; base: number; remove: VariantCoun
  * fails, none of them land. Binder copies are never touched. Undo is one snapshot per set
  * — restore them together with {@link restoreSnapshots}.
  */
-export async function removeManyFromBulkBox(
+async function removeManyFromBulkBoxImpl(
   removals: readonly BulkBoxRemoval[],
   { database = db, now = Date.now() }: { database?: SwuDatabase; now?: number } = {},
 ): Promise<{ removed: number; cards: number; undo: Snapshot[] }> {
@@ -311,7 +312,7 @@ export type ErasedSnapshot = {
  * precons are set to 0 rather than dropped — otherwise the next sync would read them as
  * never downloaded and bring the server's copies back.
  */
-export async function eraseEverything({
+async function eraseEverythingImpl({
   database = db,
   now = Date.now(),
 }: { database?: SwuDatabase; now?: number } = {}): Promise<ErasedSnapshot> {
@@ -351,7 +352,7 @@ export async function eraseEverything({
         updatedAt: now,
       });
 
-      await database.owned.clear();
+      await database.owned.toCollection().delete();
       await database.intakeBatches.clear();
       await database.intakeLines.clear();
       await database.stacks.clear();
@@ -368,7 +369,7 @@ export async function eraseEverything({
  * Undoes `eraseEverything`. Restored decks are stamped as edited now, so they outlive the
  * deletions a sync may already have sent.
  */
-export async function restoreErased(
+async function restoreErasedImpl(
   snapshot: ErasedSnapshot,
   { database = db, now = Date.now() }: { database?: SwuDatabase; now?: number } = {},
 ): Promise<void> {
@@ -386,7 +387,7 @@ export async function restoreErased(
     ],
     async () => {
       for (const row of await database.owned.toArray()) sets.add(row.setKey);
-      await database.owned.clear();
+      await database.owned.toCollection().delete();
       await database.owned.bulkPut(snapshot.rows);
 
       const at = new Date(now).toISOString();
@@ -412,10 +413,7 @@ export async function restoreErased(
 }
 
 /** Puts back exactly what a bulk edit or reset replaced. */
-export async function restoreSnapshot(
-  snapshot: Snapshot,
-  database: SwuDatabase = db,
-): Promise<void> {
+async function restoreSnapshotImpl(snapshot: Snapshot, database: SwuDatabase = db): Promise<void> {
   await restoreSnapshots([snapshot], database);
 }
 
@@ -423,7 +421,7 @@ export async function restoreSnapshot(
  * Undoes several bulk edits made together, in one transaction — newest first, so each
  * restores what it saw. A failure part-way puts nothing back, rather than half.
  */
-export async function restoreSnapshots(
+async function restoreSnapshotsImpl(
   snapshots: readonly Snapshot[],
   database: SwuDatabase = db,
 ): Promise<void> {
@@ -436,7 +434,7 @@ export async function restoreSnapshots(
       const { scope } = snapshot;
       if (scope === 'all') {
         for (const row of await database.owned.toArray()) sets.add(row.setKey);
-        await database.owned.clear();
+        await database.owned.toCollection().delete();
       } else if (scope.bases) {
         sets.add(scope.setKey);
         for (const base of scope.bases) {
@@ -465,3 +463,16 @@ export async function restoreSnapshots(
   for (const key of sets) notifyInventoryChanged(key);
   if (decksChanged) notifyDeckLibraryChanged();
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const bulkAdjust = labelled('Bulk change', bulkAdjustImpl);
+export const resetCollection = labelled('Emptied the collection', resetCollectionImpl);
+export const removeFromBulkBox = labelled('Removed from the bulk box', removeFromBulkBoxImpl);
+export const removeManyFromBulkBox = labelled(
+  'Removed from the bulk box',
+  removeManyFromBulkBoxImpl,
+);
+export const eraseEverything = labelled('Erased everything', eraseEverythingImpl);
+export const restoreErased = labelled('Undo', restoreErasedImpl);
+export const restoreSnapshot = labelled('Undo', restoreSnapshotImpl);
+export const restoreSnapshots = labelled('Undo', restoreSnapshotsImpl);

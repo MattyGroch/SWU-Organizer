@@ -1,0 +1,201 @@
+import { variantLabel, VARIANTS, type VariantSlug } from './catalog';
+import { cardKey } from './deckBuild';
+import type { DeckCardRef } from './deckContents';
+import { parseDeckLibrary, type SavedDeck } from './decks';
+import type { VariantCounts } from './ownership';
+import type { SetKey } from './types';
+
+/** An owned row as the change log keeps it: everything but the timestamp. */
+export type OwnedSnap = {
+  id: string;
+  setKey: SetKey;
+  base: number;
+  num: string;
+  variant: VariantSlug;
+  count: number;
+  bulk?: number;
+  unhoused?: number;
+  checked?: true;
+  keepOut?: true;
+};
+
+type OwnedLike = OwnedSnap & { updatedAt?: number };
+
+export function ownedSnap(row: OwnedLike): OwnedSnap {
+  return {
+    id: row.id,
+    setKey: row.setKey,
+    base: row.base,
+    num: row.num,
+    variant: row.variant,
+    count: row.count,
+    ...(row.bulk ? { bulk: row.bulk } : {}),
+    ...(row.unhoused ? { unhoused: row.unhoused } : {}),
+    ...(row.checked ? { checked: true as const } : {}),
+    ...(row.keepOut ? { keepOut: true as const } : {}),
+  };
+}
+
+export function sameOwned(a: OwnedSnap | null, b: OwnedSnap | null): boolean {
+  if (!a || !b) return a === b;
+  return JSON.stringify(ownedSnap(a)) === JSON.stringify(ownedSnap(b));
+}
+
+/** What changed on one printing, in words: "copies 1 → 2", "bulk 0 → 1". */
+export function ownedLines(before: OwnedSnap | null, after: OwnedSnap | null): string[] {
+  const b = before ?? { count: 0 };
+  const a = after ?? { count: 0 };
+  const lines: string[] = [];
+  const num = (label: string, x: number | undefined, y: number | undefined) => {
+    if ((x ?? 0) !== (y ?? 0)) lines.push(`${label} ${x ?? 0} → ${y ?? 0}`);
+  };
+  num('copies', b.count, a.count);
+  num('in bulk box', (b as OwnedSnap).bulk, (a as OwnedSnap).bulk);
+  num('waiting for a home', (b as OwnedSnap).unhoused, (a as OwnedSnap).unhoused);
+  const flag = (label: string, x: boolean | undefined, y: boolean | undefined) => {
+    if (!!x !== !!y) lines.push(y ? label : `no longer ${label}`);
+  };
+  flag('promo confirmed', (b as OwnedSnap).checked, (a as OwnedSnap).checked);
+  flag('kept out of decks', (b as OwnedSnap).keepOut, (a as OwnedSnap).keepOut);
+  return lines;
+}
+
+/** A line about a deck; `card` names the card it is about, when it is about one. */
+export type DeckLine = { text: string; card?: { setKey: SetKey; base: number } };
+
+const cardsOf = (refs: readonly DeckCardRef[]) => {
+  const out = new Map<string, DeckCardRef>();
+  for (const ref of refs) {
+    const key = cardKey(ref.setKey, ref.baseNumber);
+    const have = out.get(key);
+    out.set(key, have ? { ...have, count: have.count + ref.count } : ref);
+  }
+  return out;
+};
+
+function compareCards(
+  before: readonly DeckCardRef[],
+  after: readonly DeckCardRef[],
+  verb: string,
+  lines: DeckLine[],
+): void {
+  const b = cardsOf(before);
+  const a = cardsOf(after);
+  for (const key of new Set([...b.keys(), ...a.keys()])) {
+    const from = b.get(key);
+    const to = a.get(key);
+    const ref = to ?? from!;
+    const card = { setKey: ref.setKey, base: ref.baseNumber };
+    if ((from?.count ?? 0) !== (to?.count ?? 0)) {
+      lines.push({ card, text: `${verb} ${from?.count ?? 0} → ${to?.count ?? 0}` });
+    }
+    // Which printings a built deck holds: the Obi-Wan case lives here.
+    const fromV: VariantCounts = from?.variants ?? {};
+    const toV: VariantCounts = to?.variants ?? {};
+    for (const variant of VARIANTS) {
+      if ((fromV[variant] ?? 0) === (toV[variant] ?? 0)) continue;
+      lines.push({
+        card,
+        text: `holds ${variantLabel(variant)} ${fromV[variant] ?? 0} → ${toV[variant] ?? 0}`,
+      });
+    }
+  }
+}
+
+/** What changed in one deck, in words. A new or deleted deck is one line. */
+export function deckLines(before: SavedDeck | null, after: SavedDeck | null): DeckLine[] {
+  if (!before && after) return [{ text: 'deck created' }];
+  if (before && !after) return [{ text: 'deck deleted' }];
+  if (!before || !after) return [];
+  const lines: DeckLine[] = [];
+  if (before.name !== after.name) lines.push({ text: `renamed from "${before.name}"` });
+  if (!!before.constructed !== !!after.constructed) {
+    lines.push({ text: after.constructed ? 'built from the binder' : 'taken apart' });
+  }
+  if (before.physical !== after.physical) {
+    lines.push({
+      text: after.physical ? 'marked as a real extra deck' : 'no longer a real extra deck',
+    });
+  }
+  if (before.copies !== after.copies)
+    lines.push({ text: `copies ${before.copies} → ${after.copies}` });
+  compareCards([before.leader], [after.leader], 'leader', lines);
+  compareCards([before.base], [after.base], 'base', lines);
+  compareCards(before.mainDeck, after.mainDeck, 'main deck', lines);
+  compareCards(before.sideboard, after.sideboard, 'sideboard', lines);
+  compareCards(before.pulledCards ?? [], after.pulledCards ?? [], 'pulled', lines);
+  return lines;
+}
+
+export type DeckChange = { id: string; before: SavedDeck | null; after: SavedDeck | null };
+
+/** Which decks differ between two stored libraries (saved decks only). */
+export function diffLibraries(beforeJson: string | null, afterJson: string | null): DeckChange[] {
+  const b = new Map(parseDeckLibrary(beforeJson).customDecks.map((d) => [d.id, d]));
+  const a = new Map(parseDeckLibrary(afterJson).customDecks.map((d) => [d.id, d]));
+  const out: DeckChange[] = [];
+  for (const id of new Set([...b.keys(), ...a.keys()])) {
+    const from = b.get(id) ?? null;
+    const to = a.get(id) ?? null;
+    // `updatedAt` moves on every save; it is not a change on its own.
+    const strip = (d: SavedDeck | null) => (d ? JSON.stringify({ ...d, updatedAt: '' }) : null);
+    if (strip(from) !== strip(to)) out.push({ id, before: from, after: to });
+  }
+  return out;
+}
+
+/** One logged change. `before`/`after` are an `OwnedSnap` or a `SavedDeck`; null = absent. */
+export type ChangeEntry = {
+  id: string;
+  at: number;
+  /** Entries of one action share this, however many transactions it took. */
+  groupId: string;
+  /** What caused it: "Import", "Bulk fill", "Sync from another device", or "Edit". */
+  source: string;
+  area: 'inventory' | 'decks';
+  /** The owned row's id (`SOR:012`) or the deck's id. */
+  key: string;
+  before: OwnedSnap | SavedDeck | null;
+  after: OwnedSnap | SavedDeck | null;
+};
+
+export type ChangeGroup = {
+  groupId: string;
+  source: string;
+  /** Newest entry's time. */
+  at: number;
+  entries: ChangeEntry[];
+};
+
+/** Entries as groups, newest group first, entries within a group oldest first. */
+export function groupEntries(entries: readonly ChangeEntry[]): ChangeGroup[] {
+  const groups = new Map<string, ChangeGroup>();
+  for (const entry of entries) {
+    const group = groups.get(entry.groupId);
+    if (group) {
+      group.entries.push(entry);
+      group.at = Math.max(group.at, entry.at);
+    } else {
+      groups.set(entry.groupId, {
+        groupId: entry.groupId,
+        source: entry.source,
+        at: entry.at,
+        entries: [entry],
+      });
+    }
+  }
+  for (const group of groups.values()) group.entries.sort((x, y) => x.at - y.at);
+  return [...groups.values()].sort((x, y) => y.at - x.at);
+}
+
+const DAY = 86_400_000;
+
+/** Which entries to delete: older than `days`, then the oldest beyond `cap`. */
+export function entriesToPrune(
+  entries: readonly Pick<ChangeEntry, 'id' | 'at'>[],
+  now: number,
+  { days = 90, cap = 20_000 } = {},
+): string[] {
+  const newestFirst = [...entries].sort((x, y) => y.at - x.at);
+  return newestFirst.filter((e, i) => now - e.at > days * DAY || i >= cap).map((e) => e.id);
+}

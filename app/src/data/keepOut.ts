@@ -2,6 +2,7 @@ import type { SetKey } from '~/domain/types';
 
 import { notifyInventoryChanged } from './changes';
 import { db, printingId, type SwuDatabase } from './db';
+import { labelled } from './changeLog';
 
 /**
  * Marks every copy of one printing as kept out of decks, or allowed again. A build never
@@ -11,7 +12,7 @@ import { db, printingId, type SwuDatabase } from './db';
  * Returns false, changing nothing, when the printing isn't owned, or is already as asked.
  * Prestige Serialized needs no flag: it is always display-only.
  */
-export async function setKeepOut(
+async function setKeepOutImpl(
   setKey: SetKey,
   num: string,
   keepOut: boolean,
@@ -32,3 +33,6 @@ export async function setKeepOut(
   if (changed) notifyInventoryChanged(setKey);
   return changed;
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const setKeepOut = labelled('Keep out of decks', setKeepOutImpl);

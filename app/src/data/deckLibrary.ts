@@ -11,6 +11,7 @@ import type { PreconCatalogEntry } from '~/domain/precons';
 import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
 import { db, type SwuDatabase } from './db';
 import { spillCards, type QuotaOf } from './spill';
+import { labelled } from './changeLog';
 
 /**
  * The deck library is stored as one record rather than a row per deck.
@@ -68,7 +69,7 @@ export async function updateDeckLibrary(
  * bulk box. A pocket that filled up while its copies were out keeps only its best playset;
  * the weakest extras go to the bulk box. Returns how many copies that sent to bulk.
  */
-export async function deconstructDeck(
+async function deconstructDeckImpl(
   deckId: string,
   quotaOf: QuotaOf,
   database: SwuDatabase = db,
@@ -98,7 +99,7 @@ export async function deconstructDeck(
  * where they came from, and a pocket that filled up meanwhile spills its weakest extras to
  * the bulk box, as on a deconstruct. Returns how many copies that sent to bulk.
  */
-export async function editDeck(
+async function editDeckImpl(
   deckId: string,
   edit: DeckEdit,
   quotaOf: QuotaOf,
@@ -126,7 +127,7 @@ export async function editDeck(
 }
 
 /** Saves a deck made in the builder, with the list the editor gave it. */
-export async function addNewDeck(
+async function addNewDeckImpl(
   deck: SavedDeck,
   edit: DeckEdit,
   database: SwuDatabase = db,
@@ -155,3 +156,8 @@ export async function addNewDeck(
     now,
   );
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const deconstructDeck = labelled('Deck taken apart', deconstructDeckImpl);
+export const editDeck = labelled('Deck edited', editDeckImpl);
+export const addNewDeck = labelled('Deck added', addNewDeckImpl);

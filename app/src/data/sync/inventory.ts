@@ -11,6 +11,7 @@ import type { SetKey } from '~/domain/types';
 import { onInventoryChanged } from '../changes';
 import { db, printingId, type OwnedPrinting, type SwuDatabase } from '../db';
 import { createSyncEngine, makeBroadcastPort, type SyncEngine } from './engine';
+import { labelled } from '../changeLog';
 
 /**
  * Inventory sync adapter.
@@ -109,7 +110,7 @@ export function payloadToOwned(
  * sync engine then leaves this device at its old version, so its next write merges with
  * the server's copy instead of replacing it with one missing those cards.
  */
-export async function applyInventoryPayload(
+async function applyInventoryPayloadImpl(
   setKey: SetKey,
   payload: InventoryPayload,
   set: LoadedSet | undefined,
@@ -168,3 +169,9 @@ export function createInventorySync(deps: InventorySyncDeps): SyncEngine<Invento
     },
   };
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const applyInventoryPayload = labelled(
+  'Sync from another device',
+  applyInventoryPayloadImpl,
+);

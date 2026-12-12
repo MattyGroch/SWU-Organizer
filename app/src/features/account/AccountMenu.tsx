@@ -124,6 +124,9 @@ export function AccountMenu() {
           <div className={styles.dataSection}>
             <p className={styles.sectionLabel}>Your data</p>
             {importButton}
+            <a className={styles.button} href="/history">
+              History
+            </a>
             {isBetaHost() && (
               <a className={styles.button} href="/ledger-check">
                 Ledger check

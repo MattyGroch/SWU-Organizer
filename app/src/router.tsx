@@ -30,6 +30,7 @@ import { DeckEditRoute, DecksRoute, NewDeckRoute } from '~/routes/DecksRoute';
 import { AllPage } from '~/features/inventory/AllPage';
 import { IntakePage } from '~/features/intake/IntakePage';
 import { PromoCheckPage } from '~/features/promoCheck/PromoCheckPage';
+import { HistoryPage } from '~/features/history/HistoryPage';
 import { LedgerCheckPage } from '~/features/ledger/LedgerCheckPage';
 import { PutAwayPage } from '~/features/putAway/PutAwayPage';
 import { ScanPage } from '~/features/scan/ScanPage';
@@ -314,6 +315,21 @@ const ledgerCheckRoute = createRoute({
   },
 });
 
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history',
+  loader: async ({ context }) => {
+    const entries = await context.queryClient.ensureQueryData(manifestQuery());
+    await Promise.all(entries.map((entry) => context.queryClient.ensureQueryData(setQuery(entry))));
+    return { entries };
+  },
+  component: function HistoryRouteComponent() {
+    const { entries } = historyRoute.useLoaderData();
+    const { queryClient } = historyRoute.useRouteContext();
+    return <HistoryPage sets={loadedSets(queryClient, entries)} />;
+  },
+});
+
 const scanRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/scan',
@@ -469,6 +485,7 @@ const routeTree = rootRoute.addChildren([
   intakeRoute,
   promoCheckRoute,
   ledgerCheckRoute,
+  historyRoute,
   scanRoute,
   putAwayRoute,
   shareRoute.addChildren([

@@ -4,6 +4,7 @@ import type { SetKey } from '~/domain/types';
 import { notifyInventoryChanged } from './changes';
 import { db, emptyOwnedRow, printingId, type OwnedPrinting, type SwuDatabase } from './db';
 import type { CardSnapshot } from './pocket';
+import { labelled } from './changeLog';
 
 export type PromoAssignment = { changed: boolean; before: CardSnapshot };
 
@@ -19,7 +20,7 @@ export type PromoAssignment = { changed: boolean; before: CardSnapshot };
  * asking about them. `changed` is false, with nothing written, when `counts` doesn't add
  * up or names a number outside `options`. `before` undoes it.
  */
-export async function assignPromoCopies(
+async function assignPromoCopiesImpl(
   setKey: SetKey,
   base: number,
   variant: VariantSlug,
@@ -95,3 +96,6 @@ export async function assignPromoCopies(
   if (result.changed) notifyInventoryChanged(setKey);
   return result;
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const assignPromoCopies = labelled('Promo check', assignPromoCopiesImpl);

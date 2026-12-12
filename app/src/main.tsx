@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { db } from './data/db';
+import { installChangeLog, pruneChangeLog } from './data/changeLog';
 import { startLedger } from './data/ledger';
 import { startInstanceWatch, storageHealth } from './data/storageHealth';
 import { startSync } from './data/sync';
@@ -32,6 +33,13 @@ const sync = startSync(queryClient);
 // Keeps the master ledger (docs/ledger-v3.md) current. It is derived from the collection
 // and decks, so it never holds anything they don't.
 startLedger();
+
+// Logs what changes in the collection and decks, for the History page. Local only.
+installChangeLog();
+void db
+  .open()
+  .then(() => pruneChangeLog())
+  .catch(() => {});
 
 // Opening can wait forever too (another copy of the app blocking it), so it is watched
 // like any request. A failed open surfaces at the first query; only the wait matters here.

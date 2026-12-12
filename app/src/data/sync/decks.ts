@@ -3,6 +3,7 @@ import { mergeDeckLibraries } from '~/domain/syncMerge';
 
 import { onDeckLibraryChanged } from '../changes';
 import { db, type SwuDatabase } from '../db';
+import { withAction } from '../changeLog';
 import { readDeckLibrary, writeDeckLibraryQuietly } from '../deckLibrary';
 import { createSyncEngine, makeBroadcastPort, type SyncEngine } from './engine';
 
@@ -36,7 +37,9 @@ export function createDeckSync(deps: DeckSyncDeps = {}): SyncEngine<DeckLibrary>
     isOnline: () => (typeof navigator === 'undefined' ? true : navigator.onLine),
     onApply: async (_key, data) => {
       // Re-parse rather than trusting the wire: a server payload is untrusted input.
-      await writeDeckLibraryQuietly(parseDeckLibrary(JSON.stringify(data)), database);
+      await withAction('Sync from another device', () =>
+        writeDeckLibraryQuietly(parseDeckLibrary(JSON.stringify(data)), database),
+      );
     },
     // Two devices' libraries combine deck by deck instead of one replacing the other.
     merge: (local, remote, base) =>

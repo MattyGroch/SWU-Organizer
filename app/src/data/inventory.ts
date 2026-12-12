@@ -11,6 +11,7 @@ import {
   type OwnedPrinting,
   type SwuDatabase,
 } from './db';
+import { labelled } from './changeLog';
 
 /**
  * Reads and writes for owned printings.
@@ -56,7 +57,7 @@ export async function readSetOwnership(
  * are separate questions, and the binder count is derived. A row that reaches zero is
  * deleted so the table stays proportional to the collection rather than the catalog.
  */
-export async function adjustPrinting(
+async function adjustPrintingImpl(
   setKey: SetKey,
   base: number,
   printing: Printing,
@@ -85,7 +86,7 @@ export async function adjustPrinting(
   return next;
 }
 
-export async function setPrintingCount(
+async function setPrintingCountImpl(
   setKey: SetKey,
   base: number,
   printing: Printing,
@@ -108,3 +109,7 @@ export async function setPrintingCount(
   notifyInventoryChanged(setKey);
   return next;
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const adjustPrinting = labelled('Count changed', adjustPrintingImpl);
+export const setPrintingCount = labelled('Count changed', setPrintingCountImpl);

@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 
 import type { VariantSlug } from '~/domain/catalog';
+import type { ChangeEntry } from '~/domain/changeLog';
 import type { LedgerHome } from '~/domain/ledgerDerive';
 import type { Pull, StackFate } from '~/domain/putAway';
 import type { SetKey } from '~/domain/types';
@@ -214,6 +215,9 @@ export function withCount(row: OwnedPrinting, count: number, now: number): Owned
   };
 }
 
+/** A change log entry as stored (see `data/changeLog.ts`). */
+export type ChangeLogRow = ChangeEntry;
+
 export class SwuDatabase extends Dexie {
   owned!: EntityTable<OwnedPrinting, 'id'>;
   deckLibrary!: EntityTable<DeckLibraryRow, 'id'>;
@@ -224,6 +228,7 @@ export class SwuDatabase extends Dexie {
   intakeLines!: EntityTable<IntakeLine, 'id'>;
   stacks!: EntityTable<StackRow, 'id'>;
   stackCards!: EntityTable<StackCardRow, 'id'>;
+  changeLog!: EntityTable<ChangeLogRow, 'id'>;
 
   constructor(name = 'swu-organizer') {
     super(name);
@@ -255,6 +260,12 @@ export class SwuDatabase extends Dexie {
     // existing collection is untouched by the upgrade and the table can be rebuilt.
     this.version(5).stores({
       ledger: 'id, setKey, [setKey+base], home',
+    });
+
+    // The change log: what changed and when, kept on this device. Additive and local only:
+    // never synced, so no other device or the server sees it.
+    this.version(7).stores({
+      changeLog: 'id, at, groupId, key',
     });
   }
 }

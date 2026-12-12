@@ -11,6 +11,7 @@ import {
   type SwuDatabase,
 } from './db';
 import { spillCards } from './spill';
+import { labelled } from './changeLog';
 
 type ScannedPrinting = { setKey: SetKey; base: number; num: string; variant: VariantSlug };
 
@@ -39,7 +40,7 @@ const byId = (rows: readonly OwnedPrinting[]) => new Map(rows.map((r) => [r.id, 
  * built decks) and the weakest extra goes to the bulk box. Which copy moved says where the
  * new one goes.
  */
-export async function quickAdd(
+async function quickAddImpl(
   printing: ScannedPrinting,
   quota: number,
   database: SwuDatabase = db,
@@ -84,7 +85,7 @@ function fateOf(
  * exactly as they were, swap and all. Otherwise one copy of the printing comes off, from
  * where that add put it, and nothing else moves: the later changes are left alone.
  */
-export async function undoQuickAdd(
+async function undoQuickAddImpl(
   added: QuickAdded,
   database: SwuDatabase = db,
   now = Date.now(),
@@ -123,3 +124,7 @@ function sameRows(a: readonly OwnedPrinting[], b: readonly OwnedPrinting[]): boo
     return o && o.count === r.count && (o.bulk ?? 0) === (r.bulk ?? 0);
   });
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const quickAdd = labelled('Quick add', quickAddImpl);
+export const undoQuickAdd = labelled('Undo', undoQuickAddImpl);
