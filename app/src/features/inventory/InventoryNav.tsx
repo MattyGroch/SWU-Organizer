@@ -10,7 +10,7 @@ import { InventoryLink } from './inventoryLinks';
 import { readLastSet, rememberPlace, type InventoryPlace } from './lastPlace';
 
 /**
- * Binder · List · Bulk · Stats. Binder and List show one set; Bulk and Stats span every
+ * Binder · List · Bulk · Stats · Everything. Binder and List show one set; the rest span every
  * set, so leaving them goes back to the set you were last looking at.
  */
 export function InventoryNav({
@@ -70,6 +70,13 @@ export function InventoryNav({
         aria-current={current === 'stats' ? 'page' : undefined}
       >
         Stats
+      </InventoryLink>
+      <InventoryLink
+        target={{ place: 'all' }}
+        className={styles.tab}
+        aria-current={current === 'all' ? 'page' : undefined}
+      >
+        Everything
       </InventoryLink>
     </nav>
   );

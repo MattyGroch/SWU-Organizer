@@ -27,6 +27,7 @@ import { StatsPage } from '~/features/stats/StatsPage';
 import { isInventoryView, type InventoryView } from '~/features/inventory/views';
 import { NARROW_QUERY } from '~/ui/useNarrow';
 import { DeckEditRoute, DecksRoute, NewDeckRoute } from '~/routes/DecksRoute';
+import { AllPage } from '~/features/inventory/AllPage';
 import { IntakePage } from '~/features/intake/IntakePage';
 import { PromoCheckPage } from '~/features/promoCheck/PromoCheckPage';
 import { LedgerCheckPage } from '~/features/ledger/LedgerCheckPage';
@@ -89,6 +90,7 @@ const inventoryIndexRoute = createRoute({
     const lastView = readLastView();
     if (lastView === 'bulk') throw redirect({ to: '/inventory/bulk' });
     if (lastView === 'stats') throw redirect({ to: '/inventory/stats' });
+    if (lastView === 'all') throw redirect({ to: '/inventory/all' });
     const entries = await context.queryClient.ensureQueryData(manifestQuery());
     const visible = binderEntries(entries, await readHiddenSets());
     const lastSet = readLastSet();
@@ -179,6 +181,18 @@ const bulkRoute = createRoute({
     const { entries } = bulkRoute.useLoaderData();
     const { queryClient } = bulkRoute.useRouteContext();
     return <BulkPage entries={entries} sets={loadedSets(queryClient, entries)} />;
+  },
+});
+
+/** Everything you own, across every set, with where each printing is. */
+const allRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/inventory/all',
+  loader: ({ context }) => loadAllSets(context.queryClient),
+  component: function AllRouteComponent() {
+    const { entries } = allRoute.useLoaderData();
+    const { queryClient } = allRoute.useRouteContext();
+    return <AllPage entries={entries} sets={loadedSets(queryClient, entries)} />;
   },
 });
 
@@ -406,6 +420,21 @@ const shareBulkRoute = createRoute({
   errorComponent: ShareError,
 });
 
+const shareAllRoute = createRoute({
+  getParentRoute: () => shareRoute,
+  path: 'all',
+  loader: async ({ context, params }) => {
+    await context.queryClient.ensureQueryData(sharedQuery(context.queryClient, params.token));
+    return loadAllSets(context.queryClient);
+  },
+  component: function ShareAllRouteComponent() {
+    const { entries } = shareAllRoute.useLoaderData();
+    const { queryClient } = shareAllRoute.useRouteContext();
+    return <AllPage entries={entries} sets={loadedSets(queryClient, entries)} />;
+  },
+  errorComponent: ShareError,
+});
+
 const shareStatsRoute = createRoute({
   getParentRoute: () => shareRoute,
   path: 'stats',
@@ -430,6 +459,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   inventoryIndexRoute,
   bulkRoute,
+  allRoute,
   statsRoute,
   setViewRoute,
   legacyBinderRoute,
@@ -441,7 +471,13 @@ const routeTree = rootRoute.addChildren([
   ledgerCheckRoute,
   scanRoute,
   putAwayRoute,
-  shareRoute.addChildren([shareIndexRoute, shareSetViewRoute, shareBulkRoute, shareStatsRoute]),
+  shareRoute.addChildren([
+    shareIndexRoute,
+    shareSetViewRoute,
+    shareBulkRoute,
+    shareAllRoute,
+    shareStatsRoute,
+  ]),
 ]);
 
 /** `history` defaults to the browser's; tests pass an in-memory one. */

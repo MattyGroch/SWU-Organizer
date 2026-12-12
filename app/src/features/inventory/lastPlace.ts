@@ -16,7 +16,7 @@ import { isInventoryView, type InventoryView } from './views';
  * place still holds for as long as the app stays open.
  */
 
-export type InventoryPlace = InventoryView | 'bulk' | 'stats';
+export type InventoryPlace = InventoryView | 'bulk' | 'stats' | 'all';
 
 /** A desktop binder shows a two-page spread, or one page at a time as on a phone. */
 export type BinderLayout = 'spread' | 'page';
@@ -71,7 +71,10 @@ export function readLastSet(): SetKey | undefined {
 export function readLastView(): InventoryPlace | undefined {
   if (lastView) return lastView;
   const stored = read(LAST_VIEW_KEY);
-  if (stored && (stored === 'bulk' || stored === 'stats' || isInventoryView(stored)))
+  if (
+    stored &&
+    (stored === 'bulk' || stored === 'stats' || stored === 'all' || isInventoryView(stored))
+  )
     lastView = stored;
   return lastView;
 }

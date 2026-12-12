@@ -42,6 +42,12 @@ export function InventoryLink({ target, children, ...rest }: LinkProps) {
             {children}
           </Link>
         );
+      case 'all':
+        return (
+          <Link to="/inventory/all" {...rest}>
+            {children}
+          </Link>
+        );
       case 'home':
         return (
           <Link to="/inventory" {...rest}>
@@ -71,6 +77,12 @@ export function InventoryLink({ target, children, ...rest }: LinkProps) {
     case 'stats':
       return (
         <Link to="/share/$token/stats" params={{ token }} {...rest}>
+          {children}
+        </Link>
+      );
+    case 'all':
+      return (
+        <Link to="/share/$token/all" params={{ token }} {...rest}>
           {children}
         </Link>
       );

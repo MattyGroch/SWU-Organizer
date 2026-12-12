@@ -15,6 +15,8 @@ export type InventoryTarget =
   | { place: 'set'; setKey: SetKey; view: InventoryView; card?: number }
   | { place: 'bulk' }
   | { place: 'stats' }
+  /** Everything you own, with where each printing is. */
+  | { place: 'all' }
   /** Wherever the tab opens: your last place, or the share's newest set. */
   | { place: 'home' };
 
@@ -40,6 +42,8 @@ export function useInventoryNavigate() {
             return navigate({ to: '/inventory/bulk', replace });
           case 'stats':
             return navigate({ to: '/inventory/stats', replace });
+          case 'all':
+            return navigate({ to: '/inventory/all', replace });
           case 'home':
             return navigate({ to: '/inventory', replace });
         }
@@ -56,6 +60,8 @@ export function useInventoryNavigate() {
           return navigate({ to: '/share/$token/bulk', params: { token }, replace });
         case 'stats':
           return navigate({ to: '/share/$token/stats', params: { token }, replace });
+        case 'all':
+          return navigate({ to: '/share/$token/all', params: { token }, replace });
         case 'home':
           return navigate({ to: '/share/$token', params: { token }, replace });
       }
