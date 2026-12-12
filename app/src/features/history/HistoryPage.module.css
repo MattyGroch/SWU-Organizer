@@ -71,14 +71,53 @@
 .entries {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   margin: 0;
-  padding: 0 var(--space-3) var(--space-3) var(--space-5);
-  font-size: var(--font-size-sm);
+  padding: 0 var(--space-3) var(--space-2);
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .what {
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.detail {
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-sm);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-interactive);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .empty {

@@ -30,7 +30,7 @@ const when = (at: number) =>
 function describe(
   entry: ChangeEntry,
   sets: ReadonlyMap<SetKey, LoadedSet>,
-): { what: string; lines: string[] } {
+): { what: string; detail: string; lines: string[] } {
   if (entry.area === 'inventory') {
     const snap = (entry.after ?? entry.before) as OwnedSnap;
     const set = sets.get(snap.setKey);
@@ -40,14 +40,16 @@ function describe(
       ? exactLabel(printing, set?.printingsByBase.get(snap.base) ?? [])
       : variantLabel(snap.variant);
     return {
-      what: `${name} (${snap.setKey} ${snap.num}, ${label})`,
+      what: name,
+      detail: `${snap.setKey} ${snap.num} · ${label}`,
       lines: ownedLines(entry.before as OwnedSnap | null, entry.after as OwnedSnap | null),
     };
   }
   const before = entry.before as SavedDeck | null;
   const after = entry.after as SavedDeck | null;
   return {
-    what: `Deck: ${(after ?? before)?.name ?? entry.key}`,
+    what: (after ?? before)?.name ?? entry.key,
+    detail: 'Deck',
     lines: deckLines(before, after).map((l) => {
       if (!l.card) return l.text;
       const name = sets.get(l.card.setKey)?.cardsByBase.get(l.card.base)?.name ?? `#${l.card.base}`;
@@ -139,10 +141,20 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                 </summary>
                 <ul className={styles.entries}>
                   {group.entries.slice(0, 200).map((entry) => {
-                    const { what, lines } = describe(entry, sets);
+                    const { what, detail, lines } = describe(entry, sets);
                     return (
-                      <li key={entry.id}>
-                        <span className={styles.what}>{what}</span>: {lines.join('; ') || 'changed'}
+                      <li key={entry.id} className={styles.entry}>
+                        <div className={styles.card}>
+                          <span className={styles.what}>{what}</span>
+                          <span className={styles.detail}>{detail}</span>
+                        </div>
+                        <ul className={styles.chips}>
+                          {(lines.length ? lines : ['changed']).map((line) => (
+                            <li key={line} className={styles.chip}>
+                              {line}
+                            </li>
+                          ))}
+                        </ul>
                       </li>
                     );
                   })}
