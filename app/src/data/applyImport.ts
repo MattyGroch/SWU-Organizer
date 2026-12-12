@@ -12,6 +12,7 @@ import type { SetKey } from '~/domain/types';
 import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
 import { db, printingId, type OwnedPrinting, type SwuDatabase } from './db';
 import { labelled } from './changeLog';
+import { takeRestorePoint } from './restorePoints';
 
 /**
  * How an import combines with what is already recorded. Every mode works per printing —
@@ -98,6 +99,14 @@ async function applyImportImpl(
   mode: ImportMode,
   { deckLibrary, spillOver, database = db, now = Date.now() }: ApplyOptions = {},
 ): Promise<ApplyReport> {
+  await takeRestorePoint(
+    mode === 'replaceAll' || mode === 'replaceSets'
+      ? 'Before replacing from an import'
+      : 'Before import',
+    'auto',
+    database,
+    now,
+  );
   const combined = combineDuplicates(printings);
   const touched = new Set<SetKey>(combined.map((p) => p.setKey));
   let printingsWritten = 0;

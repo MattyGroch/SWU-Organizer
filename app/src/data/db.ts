@@ -218,6 +218,18 @@ export function withCount(row: OwnedPrinting, count: number, now: number): Owned
 /** A change log entry as stored (see `data/changeLog.ts`). */
 export type ChangeLogRow = ChangeEntry;
 
+/** A restore point as stored (see `data/restorePoints.ts`). */
+export type RestorePointRow = {
+  id: string;
+  createdAt: number;
+  kind: 'manual' | 'auto' | 'daily' | 'before-restore';
+  reason: string;
+  owned: OwnedPrinting[];
+  decksJson: string | null;
+  summary: { printings: number; copies: number; decks: number };
+  signature: string;
+};
+
 export class SwuDatabase extends Dexie {
   owned!: EntityTable<OwnedPrinting, 'id'>;
   deckLibrary!: EntityTable<DeckLibraryRow, 'id'>;
@@ -229,6 +241,7 @@ export class SwuDatabase extends Dexie {
   stacks!: EntityTable<StackRow, 'id'>;
   stackCards!: EntityTable<StackCardRow, 'id'>;
   changeLog!: EntityTable<ChangeLogRow, 'id'>;
+  restorePoints!: EntityTable<RestorePointRow, 'id'>;
 
   constructor(name = 'swu-organizer') {
     super(name);
@@ -260,6 +273,12 @@ export class SwuDatabase extends Dexie {
     // existing collection is untouched by the upgrade and the table can be rebuilt.
     this.version(5).stores({
       ledger: 'id, setKey, [setKey+base], home',
+    });
+
+    // Restore points: snapshots of the collection and decks, kept on this device. Additive
+    // and local only: never synced, so no other device or the server sees them.
+    this.version(6).stores({
+      restorePoints: 'id, createdAt',
     });
 
     // The change log: what changed and when, kept on this device. Additive and local only:
