@@ -370,3 +370,43 @@ describe('printings kept out of decks', () => {
     });
   });
 });
+
+describe('cardValue with several promos', () => {
+  const sidious: CatalogCard = {
+    base: 9,
+    name: 'Sidious',
+    aspects: [],
+    printings: [
+      { num: '009', variant: 'normal' },
+      { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+    ],
+  };
+  const prices = new Map([
+    ['009', 0.1],
+    ['P25-95', 48],
+    ['G25-2', 0.5],
+  ]);
+
+  it('values each promo at its own number’s price', () => {
+    const counts = indexOwnership([
+      { base: 9, num: 'P25-95', variant: 'promo', count: 1 },
+      { base: 9, num: 'G25-2', variant: 'promo', count: 2 },
+    ]).get(9)!;
+    expect(cardValue(counts, sidious, prices)).toBeCloseTo(48 + 2 * 0.5, 5);
+  });
+
+  it('does not value a promo held under the other number at the first one’s price', () => {
+    const counts = indexOwnership([{ base: 9, num: 'G25-2', variant: 'promo', count: 1 }]).get(9)!;
+    expect(cardValue(counts, sidious, prices)).toBeCloseTo(0.5, 5);
+  });
+
+  it('values an unpriced promo number at nothing, not at a sibling’s price', () => {
+    const counts = indexOwnership([{ base: 9, num: 'G25-2', variant: 'promo', count: 1 }]).get(9)!;
+    expect(cardValue(counts, sidious, new Map([['P25-95', 48]]))).toBe(0);
+  });
+
+  it('is unchanged for a card without promos', () => {
+    const counts = indexOwnership([{ base: 9, num: '009', variant: 'normal', count: 3 }]).get(9)!;
+    expect(cardValue(counts, sidious, prices)).toBeCloseTo(0.3, 5);
+  });
+});

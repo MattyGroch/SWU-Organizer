@@ -1,4 +1,5 @@
 import {
+  exactPrintings,
   printingNumbers,
   VARIANTS,
   type CatalogCard,
@@ -247,9 +248,11 @@ export type DisplayCard = {
  * most valuable first. A printing appears once however many copies you own, and cards
  * with no price are left out.
  *
- * A promo given out at several events is one printing whose numbers can price very
- * differently, and which one you own isn't recorded. The promo picked for its binder pocket
- * stands in for it; with none picked it is left out rather than ranked at the wrong price.
+ * A promo given out at several events is several printings whose numbers can price very
+ * differently. Where the collection says which you own, each is priced at its own number;
+ * but a promo copy nobody has confirmed yet (see the promo check) is left out rather than
+ * ranked at a price that may be the wrong promo's. Rows that carry no number fall back to
+ * the promo picked for the card's binder pocket, or are left out if none is.
  */
 export function displayCards(
   sets: readonly LoadedSet[],
@@ -264,6 +267,32 @@ export function displayCards(
     for (const card of set.cardsByBase.values()) {
       const counts = ownedFor(owned, card.base);
       if (counts.total <= 0) continue;
+      if (counts.byNum) {
+        const exact = exactPrintings(card.printings);
+        for (const printing of exact) {
+          const copies = counts.byNum[printing.num] ?? 0;
+          if (copies <= 0) continue;
+          const several = exact.filter((p) => p.variant === printing.variant).length > 1;
+          // A card with several promos of one variant: only a confirmed copy has a known price.
+          if (several && !counts.checkedNums?.includes(printing.num)) continue;
+          const price = set.prices.get(printing.num) ?? 0;
+          if (price <= 0) continue;
+          const catalogPrinting =
+            card.printings.find((p) => printingNumbers(p).includes(printing.num)) ?? printing;
+          out.push({
+            setKey: set.setKey,
+            card,
+            printing: catalogPrinting,
+            price,
+            copies,
+            ...(several && {
+              promoNum:
+                printing.variant === 'promo-foil' ? printing.num.replace(/F$/, '') : printing.num,
+            }),
+          });
+        }
+        continue;
+      }
       for (const printing of card.printings) {
         const copies = counts.byVariant[printing.variant] ?? 0;
         if (copies <= 0) continue;

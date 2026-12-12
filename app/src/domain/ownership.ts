@@ -1,4 +1,4 @@
-import type { CatalogCard, VariantSlug } from './catalog';
+import { exactPrintings, type CatalogCard, type VariantSlug } from './catalog';
 import { resolveQuota } from './inventory';
 
 /**
@@ -60,6 +60,8 @@ export type OwnedCounts = {
   keptOut?: Homes;
   /** The printing numbers marked keep-out. Absent when none are. */
   keepOutNums?: string[];
+  /** The promo numbers whose exact version was confirmed (see the promo check). */
+  checkedNums?: string[];
 };
 
 /**
@@ -345,6 +347,15 @@ export function cardValue(
   prices: ReadonlyMap<string, number>,
 ): number {
   let value = 0;
+  if (counts.byNum) {
+    // Rows say which exact printing they are, so each promo is valued at its own number's
+    // price: a Gift Box promo is not worth what the weekly-play one is.
+    for (const printing of exactPrintings(card.printings)) {
+      const owned = counts.byNum[printing.num] ?? 0;
+      if (owned > 0) value += owned * (prices.get(printing.num) ?? 0);
+    }
+    return value;
+  }
   for (const printing of card.printings) {
     const owned = counts.byVariant[printing.variant] ?? 0;
     if (owned > 0) value += owned * (prices.get(printing.num) ?? 0);
@@ -354,6 +365,7 @@ export function cardValue(
 
 export type OwnedRowLike = {
   keepOut?: boolean;
+  checked?: boolean;
   base: number;
   num?: string;
   variant: VariantSlug;
@@ -393,6 +405,7 @@ export function indexOwnership(rows: readonly OwnedRowLike[]): Map<number, Owned
       if (bulk > 0) kept.bulk[row.variant] = (kept.bulk[row.variant] ?? 0) + bulk;
       if (row.num !== undefined) (entry.keepOutNums ??= []).push(row.num);
     }
+    if (row.checked && row.num !== undefined) (entry.checkedNums ??= []).push(row.num);
     if (bulk > 0) {
       entry.bulkByVariant ??= {};
       entry.bulkByVariant[row.variant] = (entry.bulkByVariant[row.variant] ?? 0) + bulk;

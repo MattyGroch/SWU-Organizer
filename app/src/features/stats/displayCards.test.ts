@@ -4,6 +4,8 @@ import type { CatalogCard, LoadedSet } from '~/domain/catalog';
 import type { OwnedCounts } from '~/domain/ownership';
 import type { SetKey } from '~/domain/types';
 
+import { indexOwnership } from '~/domain/ownership';
+
 import { displayCards } from './collectionStats';
 
 const SET = 'SOR' as SetKey;
@@ -96,5 +98,52 @@ describe('displayCards with multi-event promos', () => {
 
   it('ignores a choice that is not one of the promo numbers', () => {
     expect(displayCards([promoSet], own, 8, { [`${SET}:9`]: 'X1-1' })).toEqual([]);
+  });
+
+  describe('when the collection says which promo you own', () => {
+    const rows = (
+      list: Array<{
+        num: string;
+        variant: 'promo' | 'promo-foil';
+        count: number;
+        checked?: boolean;
+      }>,
+    ) => new Map([[SET, indexOwnership(list.map((r) => ({ base: 9, ...r })))]]);
+
+    it('prices each confirmed promo at its own number, not the first one’s', () => {
+      const out = displayCards(
+        [promoSet],
+        rows([
+          { num: 'G25-2', variant: 'promo', count: 1, checked: true },
+          { num: 'P25-95F', variant: 'promo-foil', count: 1, checked: true },
+        ]),
+        8,
+      );
+      expect(out.map((d) => [d.printing.variant, d.price, d.promoNum])).toEqual([
+        ['promo-foil', 65, 'P25-95'],
+        ['promo', 0.5, 'G25-2'],
+      ]);
+    });
+
+    it('prices both promos when you own one of each', () => {
+      const out = displayCards(
+        [promoSet],
+        rows([
+          { num: 'P25-95', variant: 'promo', count: 1, checked: true },
+          { num: 'G25-2', variant: 'promo', count: 2, checked: true },
+        ]),
+        8,
+      );
+      expect(out.map((d) => [d.price, d.copies])).toEqual([
+        [48, 1],
+        [0.5, 2],
+      ]);
+    });
+
+    it('leaves out a promo nobody has confirmed, rather than ranking it at the first one’s price', () => {
+      expect(
+        displayCards([promoSet], rows([{ num: 'P25-95', variant: 'promo', count: 1 }]), 8),
+      ).toEqual([]);
+    });
   });
 });
