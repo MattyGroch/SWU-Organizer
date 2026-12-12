@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
+
 import {
   boxValue,
+  boxValueByNum,
+  buildBulkRows,
   compareBulkRows,
   groupBulkRows,
   sectionRarity,
@@ -181,5 +185,76 @@ describe('sectionRarity', () => {
     expect(sectionRarity('leaders')).toBeUndefined();
     expect(sectionRarity('bases')).toBeUndefined();
     expect(sectionRarity('common')).toBeUndefined();
+  });
+});
+
+describe('box value with several promos', () => {
+  it('prices each promo number at its own price, and an unlisted one apart', () => {
+    expect(
+      boxValueByNum(
+        [
+          { num: 'P25-95', count: 1 },
+          { num: 'G25-2', count: 2 },
+          { num: 'X1-1', count: 1 },
+        ],
+        new Map([
+          ['P25-95', 48],
+          ['G25-2', 0.5],
+        ]),
+      ),
+    ).toEqual({ value: 49, unpriced: 1 });
+  });
+});
+
+describe('buildBulkRows values promos by exact number', () => {
+  const lof = toLoadedSet(
+    parseSetCatalog({
+      setKey: 'LOF',
+      label: 'LOF',
+      cards: [
+        {
+          base: 39,
+          name: 'Darth Sidious',
+          type: 'Unit',
+          aspects: [],
+          printings: [
+            { num: '039', variant: 'normal' },
+            { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+          ],
+        },
+      ],
+    }),
+    new Map([
+      ['P25-95', 48],
+      ['G25-2', 0.5],
+    ]),
+  );
+  const own = (num: string, variant: 'promo', count: number) => ({
+    setKey: 'LOF' as const,
+    base: 39,
+    num,
+    variant,
+    count,
+    bulk: count,
+  });
+
+  it('prices a box promo at its own number, not the first number’s', () => {
+    const [row] = buildBulkRows(
+      [own('G25-2', 'promo', 2)],
+      { customDecks: [], preconOwnership: {} },
+      new Map([['LOF', lof]]),
+      ['LOF'],
+    );
+    expect(row).toMatchObject({ boxCount: 2, value: 1, unpriced: 0 });
+  });
+
+  it('sums two promos of one card in the box', () => {
+    const [row] = buildBulkRows(
+      [own('P25-95', 'promo', 1), own('G25-2', 'promo', 2)],
+      { customDecks: [], preconOwnership: {} },
+      new Map([['LOF', lof]]),
+      ['LOF'],
+    );
+    expect(row).toMatchObject({ boxCount: 3, value: 49 });
   });
 });

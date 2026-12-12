@@ -35,17 +35,27 @@ export type BulkRow = {
  * order — the box is one unsorted pile, so the list is the only index it has.
  */
 export function buildBulkRows(
-  owned: readonly Pick<OwnedPrinting, 'setKey' | 'base' | 'variant' | 'count' | 'bulk'>[],
+  owned: readonly (Pick<OwnedPrinting, 'setKey' | 'base' | 'variant' | 'count' | 'bulk'> & {
+    num?: string;
+  })[],
   library: DeckLibrary,
   sets: ReadonlyMap<SetKey, LoadedSet>,
   setOrder: readonly SetKey[],
 ): BulkRow[] {
   const homes = new Map<string, VariantCounts>();
+  /** The box's copies by exact printing, so a promo is priced at its own number. */
+  const nums = new Map<string, { num: string; variant: VariantSlug; count: number }[]>();
   for (const row of owned) {
     const bulk = Math.min(row.bulk ?? 0, row.count);
     if (bulk <= 0) continue;
     const key = cardKey(row.setKey, row.base);
     homes.set(key, addVariants(homes.get(key) ?? {}, { [row.variant]: bulk }));
+    if (row.num !== undefined) {
+      nums.set(key, [
+        ...(nums.get(key) ?? []),
+        { num: row.num, variant: row.variant, count: bulk },
+      ]);
+    }
   }
 
   const held = heldByHome(library);
@@ -56,7 +66,12 @@ export function buildBulkRows(
     const inBox = subtractVariants(bulk, out);
     const set = sets.get(setKey);
     const card = set?.cardsByBase.get(base);
-    const { value, unpriced } = boxValue(inBox, set?.printingsByBase.get(base), set?.prices);
+    const exact = nums.get(key);
+    // Decks hold copies by variant, not promo number: what they hold comes off the first.
+    const inBoxByNum = exact && withoutHeld(exact, out);
+    const { value, unpriced } = inBoxByNum
+      ? boxValueByNum(inBoxByNum, set?.prices)
+      : boxValue(inBox, set?.printingsByBase.get(base), set?.prices);
     rows.push({
       setKey,
       base,
@@ -74,6 +89,35 @@ export function buildBulkRows(
   }
 
   return rows.sort(compareBulkRows(setOrder));
+}
+
+/** The box's copies by printing, less what built decks hold of each variant. */
+function withoutHeld(
+  copies: readonly { num: string; variant: VariantSlug; count: number }[],
+  held: VariantCounts,
+): { num: string; count: number }[] {
+  const left = { ...held };
+  return copies.map(({ num, variant, count }) => {
+    const take = Math.min(count, left[variant] ?? 0);
+    left[variant] = (left[variant] ?? 0) - take;
+    return { num, count: count - take };
+  });
+}
+
+/** `boxValue` for copies that say which exact printing they are (a card's several promos). */
+export function boxValueByNum(
+  copies: readonly { num: string; count: number }[],
+  prices: ReadonlyMap<string, number> | undefined,
+): { value: number; unpriced: number } {
+  let value = 0;
+  let unpriced = 0;
+  for (const { num, count } of copies) {
+    if (count <= 0) continue;
+    const price = prices?.get(num);
+    if (price === undefined) unpriced += count;
+    else value += count * price;
+  }
+  return { value, unpriced };
 }
 
 /**
