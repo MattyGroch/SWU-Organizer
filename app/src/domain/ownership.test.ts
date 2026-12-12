@@ -7,6 +7,7 @@ import {
   collectionStatus,
   homesOf,
   indexOwnership,
+  pocketByNum,
   NO_HOMES,
   neededCount,
   ownedFor,
@@ -309,5 +310,25 @@ describe('unhoused copies', () => {
 
   it('changes nothing for rows that have none', () => {
     expect(ownedFor(indexOwnership([row('normal', 3, 1)]), 59).unhousedByVariant).toBeUndefined();
+  });
+});
+
+describe('pocketByNum (the promos of one card, by number)', () => {
+  const order = [
+    { num: 'P25-95', variant: 'promo' as const },
+    { num: 'G25-2', variant: 'promo' as const },
+  ];
+  const counts = indexOwnership([
+    { base: 39, num: 'P25-95', variant: 'promo', count: 2 },
+    { base: 39, num: 'G25-2', variant: 'promo', count: 1, bulk: 1 },
+  ]).get(39)!;
+
+  it('counts what is in the binder for each number, leaving bulk out', () => {
+    expect(pocketByNum(counts, { promo: 2 }, order)).toEqual({ 'P25-95': 2, 'G25-2': 0 });
+  });
+
+  it('takes the decks’ copies off the first numbers, since a deck does not say which', () => {
+    expect(pocketByNum(counts, { promo: 1 }, order)).toEqual({ 'P25-95': 1, 'G25-2': 0 });
+    expect(pocketByNum(counts, { promo: 0 }, order)).toEqual({ 'P25-95': 0, 'G25-2': 0 });
   });
 });

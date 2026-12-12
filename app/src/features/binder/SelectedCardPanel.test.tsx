@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
@@ -51,21 +51,37 @@ const panel = (base: number, rows: Parameters<typeof indexOwnership>[0]) => {
 };
 
 describe('SelectedCardPanel promo versions', () => {
-  it('says which promo versions you hold when the card has several', () => {
+  const chips = () =>
+    within(screen.getByRole('list', { name: 'Printings of Darth Sidious' })).getAllByRole(
+      'listitem',
+    );
+
+  it('shows each promo number as its own printing with its own count', () => {
     panel(39, [
       { base: 39, num: 'P25-95', variant: 'promo', count: 1 },
       { base: 39, num: 'G25-2', variant: 'promo', count: 2 },
     ]);
-    expect(screen.getByText(/Promo versions you own:/)).toHaveTextContent('P25-95 ×1 · G25-2 ×2');
+    const promos = chips().filter((li) => /Promo/.test(li.textContent ?? ''));
+    expect(promos).toHaveLength(2);
+    expect(promos[0]).toHaveTextContent('1');
+    expect(promos[1]).toHaveTextContent('2');
+    expect(promos[0]!.getAttribute('title')).toContain('P25-95');
+    expect(promos[1]!.getAttribute('title')).toContain('G25-2');
   });
 
-  it('shows the one you hold even if it is not the first number', () => {
+  it('counts the one you hold even if it is not the first number', () => {
     panel(39, [{ base: 39, num: 'G25-2', variant: 'promo', count: 1 }]);
-    expect(screen.getByText(/Promo versions you own:/)).toHaveTextContent('G25-2 ×1');
+    const promos = chips().filter((li) => /Promo/.test(li.textContent ?? ''));
+    expect(promos[0]).toHaveTextContent('0');
+    expect(promos[1]).toHaveTextContent('1');
   });
 
-  it('says nothing for a card with one promo, or none held', () => {
+  it('keeps the single strip for a card with one promo', () => {
     panel(40, [{ base: 40, num: 'LOFOP-01', variant: 'promo', count: 1 }]);
-    expect(screen.queryByText(/Promo versions you own:/)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Printings of Lone Promo' })).getAllByRole(
+        'listitem',
+      ),
+    ).toHaveLength(2);
   });
 });

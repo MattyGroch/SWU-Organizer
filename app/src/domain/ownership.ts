@@ -48,7 +48,38 @@ export type OwnedCounts = {
    * `P25-95` and `G25-2` are both `promo` in `byVariant`). Absent when no row says.
    */
   byNum?: Record<string, number>;
+  /** Of `byNum`, the copies whose home is the binder (not bulk, not unhoused). */
+  binderByNum?: Record<string, number>;
 };
+
+/**
+ * What is in a card's binder pocket by exact printing number, where the card holds one
+ * variant under several numbers (its promos). The pocket's variant total already has the
+ * decks' copies taken off; with no record of which promo a deck holds, they come off the
+ * numbers in `order` first. Numbers the card doesn't hold as several are left to `byVariant`.
+ */
+export function pocketByNum(
+  counts: OwnedCounts,
+  pocket: VariantCounts,
+  order: readonly { num: string; variant: VariantSlug }[],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  const byVariant = new Map<VariantSlug, string[]>();
+  for (const { num, variant } of order) {
+    byVariant.set(variant, [...(byVariant.get(variant) ?? []), num]);
+  }
+  for (const [variant, nums] of byVariant) {
+    const housed = nums.reduce((sum, n) => sum + (counts.binderByNum?.[n] ?? 0), 0);
+    let take = Math.max(0, housed - (pocket[variant] ?? 0));
+    for (const num of nums) {
+      const have = counts.binderByNum?.[num] ?? 0;
+      const gone = Math.min(have, take);
+      take -= gone;
+      out[num] = have - gone;
+    }
+  }
+  return out;
+}
 
 export const EMPTY_OWNED: OwnedCounts = { total: 0, byVariant: {} };
 
@@ -320,6 +351,12 @@ export function indexOwnership(rows: readonly OwnedRowLike[]): Map<number, Owned
     if (row.num !== undefined) {
       entry.byNum ??= {};
       entry.byNum[row.num] = (entry.byNum[row.num] ?? 0) + row.count;
+      const inBinder =
+        row.count -
+        Math.min(row.bulk ?? 0, row.count) -
+        Math.min(row.unhoused ?? 0, row.count - Math.min(row.bulk ?? 0, row.count));
+      entry.binderByNum ??= {};
+      entry.binderByNum[row.num] = (entry.binderByNum[row.num] ?? 0) + inBinder;
       const seen = variantNums.get(row.base) ?? new Map<VariantSlug, Set<string>>();
       seen.set(row.variant, (seen.get(row.variant) ?? new Set()).add(row.num));
       variantNums.set(row.base, seen);
@@ -344,7 +381,10 @@ export function indexOwnership(rows: readonly OwnedRowLike[]): Map<number, Owned
     const matters = [...variants].some(
       ([variant, nums]) => nums.size > 1 || variant === 'promo' || variant === 'promo-foil',
     );
-    if (!matters) delete entry.byNum;
+    if (!matters) {
+      delete entry.byNum;
+      delete entry.binderByNum;
+    }
   }
 
   return index;

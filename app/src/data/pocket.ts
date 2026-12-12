@@ -71,7 +71,15 @@ export async function addToPocket(
         ),
       ];
       if (room.kind === 'upgrade') {
-        const bumped = rows.find((row) => row.variant === room.replaces)!;
+        // The copy pushed out is one that is in the binder (a promo's other number may not be).
+        const bumped = (rows.find(
+          (row) =>
+            row.variant === room.replaces &&
+            row.count -
+              Math.min(row.bulk ?? 0, row.count) -
+              Math.min(row.unhoused ?? 0, row.count) >
+              0,
+        ) ?? rows.find((row) => row.variant === room.replaces))!;
         changed.push({ ...bumped, bulk: (bumped.bulk ?? 0) + 1, updatedAt: now });
       }
       await database.owned.bulkPut(changed);
