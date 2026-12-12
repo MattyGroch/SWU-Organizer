@@ -123,3 +123,22 @@
 .empty {
   color: var(--color-text-subtle);
 }
+
+/* Green: copies added. Yellow: the same copies moved between places. Red: copies removed. */
+.chip[data-kind='added'] {
+  border-color: var(--color-success);
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+
+.chip[data-kind='moved'] {
+  border-color: var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+
+.chip[data-kind='removed'] {
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+}

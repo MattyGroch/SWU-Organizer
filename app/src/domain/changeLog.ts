@@ -60,6 +60,28 @@ export function ownedLines(before: OwnedSnap | null, after: OwnedSnap | null): s
   return lines;
 }
 
+export type ChangeKind = 'added' | 'removed' | 'moved' | 'other';
+
+/**
+ * What a change did to the inventory: more copies (`added`), fewer (`removed`), the same
+ * copies in a different place (`moved`: binder, bulk box, waiting for a home), or neither
+ * (`other`: a flag, or anything about a deck that isn't its creation or deletion).
+ */
+export function changeKind(entry: Pick<ChangeEntry, 'area' | 'before' | 'after'>): ChangeKind {
+  if (entry.area === 'decks') {
+    if (!entry.before && entry.after) return 'added';
+    if (entry.before && !entry.after) return 'removed';
+    return 'other';
+  }
+  const before = entry.before as OwnedSnap | null;
+  const after = entry.after as OwnedSnap | null;
+  const delta = (after?.count ?? 0) - (before?.count ?? 0);
+  if (delta > 0) return 'added';
+  if (delta < 0) return 'removed';
+  const placed = (s: OwnedSnap | null) => `${s?.bulk ?? 0}:${s?.unhoused ?? 0}`;
+  return placed(before) !== placed(after) ? 'moved' : 'other';
+}
+
 /** A line about a deck; `card` names the card it is about, when it is about one. */
 export type DeckLine = { text: string; card?: { setKey: SetKey; base: number } };
 

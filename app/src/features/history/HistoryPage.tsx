@@ -5,6 +5,7 @@ import { listChanges } from '~/data/changeLog';
 import { exactLabel, variantLabel, type LoadedSet } from '~/domain/catalog';
 import {
   deckLines,
+  changeKind,
   groupEntries,
   ownedLines,
   type ChangeEntry,
@@ -150,7 +151,7 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                         </div>
                         <ul className={styles.chips}>
                           {(lines.length ? lines : ['changed']).map((line) => (
-                            <li key={line} className={styles.chip}>
+                            <li key={line} className={styles.chip} data-kind={changeKind(entry)}>
                               {line}
                             </li>
                           ))}

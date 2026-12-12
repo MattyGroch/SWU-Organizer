@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  changeKind,
   deckLines,
   diffLibraries,
   entriesToPrune,
@@ -122,5 +123,26 @@ describe('groups and pruning', () => {
     ];
     expect(entriesToPrune(rows, now)).toEqual(['old']);
     expect(entriesToPrune(rows, now, { cap: 2 })).toEqual(['c', 'old']);
+  });
+});
+
+describe('changeKind', () => {
+  const kind = (before: ReturnType<typeof snap> | null, after: ReturnType<typeof snap> | null) =>
+    changeKind({ area: 'inventory', before, after });
+
+  it('calls more copies added, fewer removed, and the same copies elsewhere moved', () => {
+    expect(kind(null, snap())).toBe('added');
+    expect(kind(snap(), snap({ count: 3 }))).toBe('added');
+    expect(kind(snap({ count: 2 }), snap())).toBe('removed');
+    expect(kind(snap(), null)).toBe('removed');
+    expect(kind(snap(), snap({ bulk: 1 }))).toBe('moved');
+    expect(kind(snap({ unhoused: 1 }), snap())).toBe('moved');
+    expect(kind(snap(), snap({ keepOut: true }))).toBe('other');
+  });
+
+  it('treats a created deck as added, a deleted one as removed, an edit as other', () => {
+    expect(changeKind({ area: 'decks', before: null, after: deck() })).toBe('added');
+    expect(changeKind({ area: 'decks', before: deck(), after: null })).toBe('removed');
+    expect(changeKind({ area: 'decks', before: deck(), after: deck({ name: 'x' }) })).toBe('other');
   });
 });
