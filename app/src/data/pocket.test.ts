@@ -66,6 +66,24 @@ describe('binder pocket edits', () => {
     expect(await rows()).toEqual({ normal: [1, 0] });
   });
 
+  it('never displaces a copy kept out of decks, and goes to bulk instead', async () => {
+    await own(normal, 3);
+    await database.owned.update(`SOR:${normal.num}`, { keepOut: true });
+    // A foil beats the Normal, but the only weaker copies are kept out.
+    expect((await add(foil)).kind).toBe('full');
+    expect(await rows()).toEqual({ normal: [3, 0] });
+  });
+
+  it('displaces the weaker copy that is not kept out', async () => {
+    await own(normal, 2);
+    await own(hyperspace, 1);
+    await database.owned.update(`SOR:${hyperspace.num}`, { keepOut: true });
+    // Pocket full: 2 Normal + a kept-out Hyperspace. A Foil outranks Normal, so a Normal goes.
+    const result = await add(foil);
+    expect(result.kind).toBe('upgrade');
+    expect(await rows()).toEqual({ normal: [2, 1], hyperspace: [1, 0], foil: [1, 0] });
+  });
+
   it('refuses a copy that does not fit and beats nothing', async () => {
     await own(foil, 3);
     expect((await add(normal)).kind).toBe('full');

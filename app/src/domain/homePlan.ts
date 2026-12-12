@@ -27,11 +27,13 @@ export function planHome(
   variant: VariantSlug,
   count: number,
   force?: 'bulk',
+  /** Pocket copies kept out of decks: never the one a better printing displaces. */
+  fixed: VariantCounts = {},
 ): HomePlan {
   const plan: HomePlan = { binder: 0, bulk: 0, bumped: [] };
   const inPocket: VariantCounts = { ...pocket };
   for (let i = 0; i < count; i++) {
-    const room = force ? ({ kind: 'full' } as const) : pocketRoom(inPocket, quota, variant);
+    const room = force ? ({ kind: 'full' } as const) : pocketRoom(inPocket, quota, variant, fixed);
     if (room.kind === 'full') {
       plan.bulk += 1;
       continue;

@@ -8,7 +8,7 @@ import type { DeckLookupSet } from '~/domain/decklist';
 import type { PrestigePriceLookup } from '~/domain/deckPrestige';
 import type { DeckLibrary } from '~/domain/decks';
 import {
-  homesOf,
+  pullableHomes,
   indexOwnership,
   NO_HOMES,
   quotaForCard,
@@ -63,7 +63,8 @@ export function useDeckCollection(
   const homes = useMemo<HomeLookup>(
     () => (setKey, base) => {
       const counts = binderOwnership.get(setKey)?.get(base);
-      return counts ? homesOf(counts) : NO_HOMES;
+      // Printings kept out of decks are never offered to a build.
+      return counts ? pullableHomes(counts) : NO_HOMES;
     },
     [binderOwnership],
   );

@@ -1,10 +1,11 @@
-import type { Printing } from '~/domain/catalog';
+import type { Printing, VariantSlug } from '~/domain/catalog';
 import {
   indexOwnership,
   ownedFor,
   pocketCounts,
   pocketRoom,
   type PocketRoom,
+  type VariantCounts,
 } from '~/domain/ownership';
 import type { SetKey } from '~/domain/types';
 
@@ -32,8 +33,17 @@ export type CardSnapshot = { setKey: SetKey; base: number; rows: OwnedPrinting[]
 export async function readPocket(database: SwuDatabase, setKey: SetKey, base: number) {
   const rows = await database.owned.where({ setKey, base }).toArray();
   const held = heldFromBinder(await readLibrary(database), setKey, base);
-  const pocket = pocketCounts(ownedFor(indexOwnership(rows), base), { binder: held, bulk: {} });
-  return { rows, pocket: pocket.byVariant };
+  const counts = ownedFor(indexOwnership(rows), base);
+  const pocket = pocketCounts(counts, { binder: held, bulk: {} });
+  // Kept-out copies in the pocket (never displaced by a better printing), within what is there.
+  const fixed: VariantCounts = {};
+  for (const [variant, n] of Object.entries(counts.keptOut?.binder ?? {}) as Array<
+    [VariantSlug, number]
+  >) {
+    const here = Math.min(n, pocket.byVariant[variant] ?? 0);
+    if (here > 0) fixed[variant] = here;
+  }
+  return { rows, pocket: pocket.byVariant, fixed };
 }
 
 export type PocketAdd = PocketRoom & { before: CardSnapshot };
@@ -56,8 +66,8 @@ export async function addToPocket(
     database.owned,
     database.deckLibrary,
     async () => {
-      const { rows, pocket } = await readPocket(database, setKey, base);
-      const room = pocketRoom(pocket, quota, printing.variant);
+      const { rows, pocket, fixed } = await readPocket(database, setKey, base);
+      const room = pocketRoom(pocket, quota, printing.variant, fixed);
       const before = { setKey, base, rows };
       if (room.kind === 'full') return { ...room, before };
 
@@ -72,14 +82,11 @@ export async function addToPocket(
       ];
       if (room.kind === 'upgrade') {
         // The copy pushed out is one that is in the binder (a promo's other number may not be).
+        const inBinder = (row: OwnedPrinting) =>
+          row.count - Math.min(row.bulk ?? 0, row.count) - Math.min(row.unhoused ?? 0, row.count);
         const bumped = (rows.find(
-          (row) =>
-            row.variant === room.replaces &&
-            row.count -
-              Math.min(row.bulk ?? 0, row.count) -
-              Math.min(row.unhoused ?? 0, row.count) >
-              0,
-        ) ?? rows.find((row) => row.variant === room.replaces))!;
+          (row) => row.variant === room.replaces && !row.keepOut && inBinder(row) > 0,
+        ) ?? rows.find((row) => row.variant === room.replaces && !row.keepOut))!;
         changed.push({ ...bumped, bulk: (bumped.bulk ?? 0) + 1, updatedAt: now });
       }
       await database.owned.bulkPut(changed);

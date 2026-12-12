@@ -47,6 +47,12 @@ export type OwnedPrinting = {
    * "recorded, never looked at"; only promos of cards with several promo numbers use it.
    */
   checked?: true;
+  /**
+   * Never pulled into a deck: a build skips this printing's copies and a better printing
+   * never displaces them from the pocket. All copies of the printing, not a count. Copies
+   * already in a deck stay there.
+   */
+  keepOut?: true;
   updatedAt: number;
 };
 

@@ -33,6 +33,12 @@ export const UNHOUSED_KEY_SUFFIX = '@unhoused';
  */
 export const CHECKED_KEY_SUFFIX = '@checked';
 
+/**
+ * A printing kept out of decks, under "P25-95@keepout" (always 1): a rare promo, say, that
+ * a build must never pull. It stops new pulls only; copies already in a deck stay there.
+ */
+export const KEEPOUT_KEY_SUFFIX = '@keepout';
+
 export type VariantCounts = Partial<Record<VariantSlug, number>>;
 
 export type OwnedCounts = {
@@ -50,6 +56,10 @@ export type OwnedCounts = {
   byNum?: Record<string, number>;
   /** Of `byNum`, the copies whose home is the binder (not bulk, not unhoused). */
   binderByNum?: Record<string, number>;
+  /** The copies of printings marked keep-out of decks, by home. Absent when none are. */
+  keptOut?: Homes;
+  /** The printing numbers marked keep-out. Absent when none are. */
+  keepOutNums?: string[];
 };
 
 /**
@@ -127,12 +137,20 @@ export type PocketRoom =
  * A pocket holds its quota of the most valuable copies. A new copy that is no better than
  * the weakest of those has no place in the binder; a better one displaces it.
  */
-export function pocketRoom(pocket: VariantCounts, quota: number, scanned: VariantSlug): PocketRoom {
+export function pocketRoom(
+  pocket: VariantCounts,
+  quota: number,
+  scanned: VariantSlug,
+  /** Pocket copies that can never be the one displaced (printings kept out of decks). */
+  fixed: VariantCounts = {},
+): PocketRoom {
   if (sumVariants(pocket) < quota) return { kind: 'room' };
-  let left = quota;
+  // Only copies that may move compete for the places left after the fixed ones.
+  const movable = subtractVariants(pocket, fixed);
+  let left = Math.max(0, quota - sumVariants(fixed));
   let weakest: VariantSlug | undefined;
   for (const variant of VALUE_ORDER) {
-    const count = pocket[variant] ?? 0;
+    const count = movable[variant] ?? 0;
     if (count <= 0 || left <= 0) continue;
     weakest = variant;
     left -= Math.min(count, left);
@@ -206,6 +224,11 @@ export function homesOf(counts: OwnedCounts): Homes {
   const bulk = counts.bulkByVariant ?? {};
   const unhoused = counts.unhousedByVariant ?? {};
   return { binder: subtractVariants(subtractVariants(counts.byVariant, bulk), unhoused), bulk };
+}
+
+/** What a deck build may pull: the homes, less printings kept out of decks. */
+export function pullableHomes(counts: OwnedCounts): Homes {
+  return subtractHomes(homesOf(counts), counts.keptOut ?? NO_HOMES);
 }
 
 export function addHomes(a: Homes, b: Homes): Homes {
@@ -330,6 +353,7 @@ export function cardValue(
 }
 
 export type OwnedRowLike = {
+  keepOut?: boolean;
   base: number;
   num?: string;
   variant: VariantSlug;
@@ -362,6 +386,13 @@ export function indexOwnership(rows: readonly OwnedRowLike[]): Map<number, Owned
       variantNums.set(row.base, seen);
     }
     const bulk = Math.min(row.bulk ?? 0, row.count);
+    if (row.keepOut) {
+      const loose = Math.min(row.unhoused ?? 0, row.count - bulk);
+      const kept = (entry.keptOut ??= { binder: {}, bulk: {} });
+      kept.binder[row.variant] = (kept.binder[row.variant] ?? 0) + (row.count - bulk - loose);
+      if (bulk > 0) kept.bulk[row.variant] = (kept.bulk[row.variant] ?? 0) + bulk;
+      if (row.num !== undefined) (entry.keepOutNums ??= []).push(row.num);
+    }
     if (bulk > 0) {
       entry.bulkByVariant ??= {};
       entry.bulkByVariant[row.variant] = (entry.bulkByVariant[row.variant] ?? 0) + bulk;

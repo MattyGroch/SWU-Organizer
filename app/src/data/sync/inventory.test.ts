@@ -374,3 +374,27 @@ describe('confirmed promos on the wire', () => {
     expect(payloadToOwned('LOF', { 'P25-95': 1 }, lofSet).rows[0]!.checked).toBeUndefined();
   });
 });
+
+describe('keep-out on the wire', () => {
+  it('rides along as "<num>@keepout" and reads back, beside the other keys', async () => {
+    await applyInventoryPayload(
+      'SOR',
+      { '059': 2, '059@bulk': 1, '059@keepout': 1 },
+      set,
+      database,
+    );
+    expect(await database.owned.get('SOR:059')).toMatchObject({ count: 2, bulk: 1, keepOut: true });
+    expect(await snapshotSet('SOR', database)).toEqual({
+      '059': 2,
+      '059@bulk': 1,
+      '059@keepout': 1,
+    });
+  });
+
+  it('is not mistaken for a printing, and its absence reads as before', () => {
+    const { rows, unknown } = payloadToOwned('SOR', { '059': 1, '059@keepout': 1 }, set);
+    expect(unknown).toEqual([]);
+    expect(rows[0]!.keepOut).toBe(true);
+    expect(payloadToOwned('SOR', { '059': 1 }, set).rows[0]!.keepOut).toBeUndefined();
+  });
+});

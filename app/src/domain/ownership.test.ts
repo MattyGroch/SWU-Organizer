@@ -8,6 +8,8 @@ import {
   homesOf,
   indexOwnership,
   pocketByNum,
+  pocketRoom as roomFor,
+  pullableHomes,
   NO_HOMES,
   neededCount,
   ownedFor,
@@ -330,5 +332,41 @@ describe('pocketByNum (the promos of one card, by number)', () => {
   it('takes the decks’ copies off the first numbers, since a deck does not say which', () => {
     expect(pocketByNum(counts, { promo: 1 }, order)).toEqual({ 'P25-95': 1, 'G25-2': 0 });
     expect(pocketByNum(counts, { promo: 0 }, order)).toEqual({ 'P25-95': 0, 'G25-2': 0 });
+  });
+});
+
+describe('printings kept out of decks', () => {
+  const index = indexOwnership([
+    { base: 39, num: 'P25-95', variant: 'promo', count: 2, bulk: 1, keepOut: true },
+    { base: 39, num: 'G25-2', variant: 'promo', count: 2 },
+    { base: 39, num: '039', variant: 'normal', count: 1 },
+  ]).get(39)!;
+
+  it('records which printings are kept out, and the copies by home', () => {
+    expect(index.keepOutNums).toEqual(['P25-95']);
+    expect(index.keptOut).toEqual({ binder: { promo: 1 }, bulk: { promo: 1 } });
+  });
+
+  it('leaves them out of what a build can pull, though they are still owned', () => {
+    expect(index.byVariant.promo).toBe(4);
+    const pullable = pullableHomes(index);
+    expect(pullable.binder).toEqual({ promo: 2, normal: 1 });
+    expect(pullable.bulk.promo ?? 0).toBe(0);
+  });
+
+  it('says nothing for a card with none kept out', () => {
+    const plain = indexOwnership([{ base: 1, variant: 'normal', count: 1 }]).get(1)!;
+    expect(plain.keptOut).toBeUndefined();
+    expect(pullableHomes(plain)).toEqual({ binder: { normal: 1 }, bulk: {} });
+  });
+
+  it('never picks a fixed copy to displace', () => {
+    // A full pocket of three Normals: a Foil displaces one, unless they are all fixed.
+    expect(roomFor({ normal: 3 }, 3, 'foil')).toEqual({ kind: 'upgrade', replaces: 'normal' });
+    expect(roomFor({ normal: 3 }, 3, 'foil', { normal: 3 })).toEqual({ kind: 'full' });
+    expect(roomFor({ normal: 2, hyperspace: 1 }, 3, 'foil', { hyperspace: 1 })).toEqual({
+      kind: 'upgrade',
+      replaces: 'normal',
+    });
   });
 });

@@ -20,6 +20,11 @@ type Props = {
   cardName: string;
   /** Absent when read-only: the counts show without the steppers. */
   onAdjust?: (printing: Printing, delta: number) => void;
+  /** Printing numbers kept out of decks, shown on their chip even when read-only. */
+  keptOut?: ReadonlySet<string>;
+  /** Absent when read-only. Says whether a printing can be kept out (you own it). */
+  canKeepOut?: (printing: Printing) => boolean;
+  onToggleKeepOut?: (printing: Printing, keepOut: boolean) => void;
   /** Market price by printing number, for the tooltip of a multi-event promo. */
   prices?: ReadonlyMap<string, number>;
   /** The promo picture chosen for the binder pocket, if any. */
@@ -48,6 +53,9 @@ export function VariantStrip({
   byNum,
   cardName,
   onAdjust,
+  keptOut,
+  canKeepOut,
+  onToggleKeepOut,
   prices,
   promoArt,
   onChoosePromoArt,
@@ -129,6 +137,27 @@ export function VariantStrip({
               </button>
             ) : (
               <span className={styles.badge}>{badge}</span>
+            )}
+            {keptOut?.has(printing.num) && !onToggleKeepOut && (
+              <span className={styles.keepOut} title="Kept out of decks">
+                No decks
+              </span>
+            )}
+            {onToggleKeepOut && !printing.variant.includes('serialized') && (
+              <button
+                type="button"
+                className={styles.keepOutToggle}
+                aria-pressed={keptOut?.has(printing.num) ?? false}
+                disabled={!(canKeepOut?.(printing) ?? true)}
+                title="Never pull this printing into a deck. Copies already in a deck stay there."
+                onClick={() => onToggleKeepOut(printing, !keptOut?.has(printing.num))}
+              >
+                {keptOut?.has(printing.num) ? 'Kept out of decks' : 'Keep out of decks'}
+                <span className="visually-hidden">
+                  {' '}
+                  ({label} {printing.num})
+                </span>
+              </button>
             )}
             {onAdjust && (
               <button

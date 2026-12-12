@@ -260,10 +260,10 @@ export async function planPutAway(
   force?: 'bulk',
   database: SwuDatabase = db,
 ): Promise<HomePlan | null> {
-  const { rows, pocket } = await readPocket(database, item.setKey, item.base);
+  const { rows, pocket, fixed } = await readPocket(database, item.setKey, item.base);
   const row = rows.find((r) => r.id === printingId(item.setKey, item.num));
   if (!row?.unhoused) return null;
-  return planHome(pocket, quota, item.variant, row.unhoused, force);
+  return planHome(pocket, quota, item.variant, row.unhoused, force, fixed);
 }
 
 /**
@@ -286,12 +286,12 @@ export async function putAway(
     database.owned,
     database.deckLibrary,
     async (): Promise<PutAway | null> => {
-      const { rows, pocket } = await readPocket(database, item.setKey, item.base);
+      const { rows, pocket, fixed } = await readPocket(database, item.setKey, item.base);
       const row = rows.find((r) => r.id === printingId(item.setKey, item.num));
       if (!row?.unhoused) return null;
       const putting = Math.min(row.unhoused, copies);
       if (putting <= 0) return null;
-      const plan = planHome(pocket, quota, item.variant, putting, force);
+      const plan = planHome(pocket, quota, item.variant, putting, force, fixed);
 
       const working = new Map(rows.map((r) => [r.id, { ...r }]));
       const mine = working.get(row.id)!;
@@ -299,7 +299,7 @@ export async function putAway(
       mine.unhoused = row.unhoused - putting;
       for (const variant of plan.bumped) {
         const bumped = [...working.values()].find(
-          (r) => r.variant === variant && binderPart(r) > 0,
+          (r) => r.variant === variant && !r.keepOut && binderPart(r) > 0,
         );
         if (bumped) bumped.bulk = Math.min(bumped.bulk ?? 0, bumped.count) + 1;
       }

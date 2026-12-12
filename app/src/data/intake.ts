@@ -436,6 +436,22 @@ export async function bulkPreview(
  * The scanner ranks a new copy against the best `quota` of these; the rest go to bulk on
  * commit.
  */
+/** The pocket copies of printings kept out of decks: never the copy a scan displaces. */
+export async function queuedFixed(
+  setKey: SetKey,
+  base: number,
+  database: SwuDatabase = db,
+): Promise<VariantCounts> {
+  const rows = await database.owned.where({ setKey, base }).toArray();
+  let fixed: VariantCounts = {};
+  for (const row of rows) {
+    if (row.keepOut) {
+      fixed = addVariants(fixed, { [row.variant]: row.count - Math.min(row.bulk ?? 0, row.count) });
+    }
+  }
+  return fixed;
+}
+
 export async function queuedPocket(
   setKey: SetKey,
   base: number,

@@ -39,4 +39,19 @@ describe('planHome', () => {
   it('plans nothing for no copies', () => {
     expect(planHome({ normal: 3 }, 3, 'foil', 0)).toEqual({ binder: 0, bulk: 0, bumped: [] });
   });
+
+  it('never bumps a kept-out copy: the new copy goes to bulk instead', () => {
+    const fixed = { normal: 3 };
+    expect(planHome({ normal: 3 }, 3, 'foil', 1, undefined, fixed)).toEqual({
+      binder: 0,
+      bulk: 1,
+      bumped: [],
+    });
+    // With one movable Normal in the pocket, the Foil takes its place.
+    expect(planHome({ normal: 3 }, 3, 'foil', 1, undefined, { normal: 2 })).toEqual({
+      binder: 1,
+      bulk: 0,
+      bumped: ['normal'],
+    });
+  });
 });
