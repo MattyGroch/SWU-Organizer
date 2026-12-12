@@ -178,15 +178,17 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
    * Intake to be put away again. Without a printing, everything in the pocket goes.
    */
   const unhouse = useCallback(
-    (card: Card, variant?: VariantSlug) => {
-      void unhouseFromPocket(set.setKey, card.Number, variant).then(({ moved, before }) => {
-        if (!moved) return;
-        showToast({
-          tone: 'info',
-          message: `${moved === 1 ? '1 copy' : `${moved} copies`} of ${card.Name} left the binder. ${moved === 1 ? 'It is' : 'They are'} still yours, waiting on Intake for a home.`,
-          action: { label: 'Undo', onAction: () => restoreCard(before) },
-        });
-      });
+    (card: Card, variant?: VariantSlug, num?: string) => {
+      void unhouseFromPocket(set.setKey, card.Number, variant, undefined, undefined, num).then(
+        ({ moved, before }) => {
+          if (!moved) return;
+          showToast({
+            tone: 'info',
+            message: `${moved === 1 ? '1 copy' : `${moved} copies`} of ${card.Name} left the binder. ${moved === 1 ? 'It is' : 'They are'} still yours, waiting on Intake for a home.`,
+            action: { label: 'Undo', onAction: () => restoreCard(before) },
+          });
+        },
+      );
     },
     [set.setKey, showToast],
   );
@@ -263,9 +265,12 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
   const adjustPrinting_ = useCallback(
     (printing: Printing, delta: number) => {
       const card = binder.active?.card;
-      if (card) adjustCopies(card, printing, delta);
+      if (!card) return;
+      // A click on one version's − takes that exact printing, one of a card's several promos.
+      if (delta < 0) unhouse(card, printing.variant, printing.num);
+      else adjustCopies(card, printing, delta);
     },
-    [binder.active, adjustCopies],
+    [binder.active, adjustCopies, unhouse],
   );
 
   const adjustVariant = useCallback(

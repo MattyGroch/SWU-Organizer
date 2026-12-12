@@ -15,6 +15,8 @@ type Props = {
   printings: readonly Printing[];
   /** What is in the binder pocket — bulk and deck copies are not counted here. */
   counts: OwnedCounts;
+  /** In the pocket by exact number, for a card that holds several promos. Otherwise by variant. */
+  byNum?: Readonly<Record<string, number>>;
   cardName: string;
   /** Absent when read-only: the counts show without the steppers. */
   onAdjust?: (printing: Printing, delta: number) => void;
@@ -43,6 +45,7 @@ type Props = {
 export function VariantStrip({
   printings,
   counts,
+  byNum,
   cardName,
   onAdjust,
   prices,
@@ -54,7 +57,9 @@ export function VariantStrip({
   return (
     <ul className={styles.strip} aria-label={`Printings of ${cardName}`}>
       {printings.map((printing) => {
-        const owned = counts.byVariant[printing.variant] ?? 0;
+        const owned = byNum
+          ? (byNum[printing.num] ?? 0)
+          : (counts.byVariant[printing.variant] ?? 0);
         const label = variantLabel(printing.variant);
         const digit = variantHotkey(printing.variant);
         const artOptions = onChoosePromoArt ? promoArtOptions(printing) : [];

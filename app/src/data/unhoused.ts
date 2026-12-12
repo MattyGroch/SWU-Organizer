@@ -40,7 +40,7 @@ function withPlaces(
   };
 }
 
-const binderPart = (row: OwnedPrinting) =>
+export const binderPart = (row: OwnedPrinting) =>
   row.count - Math.min(row.bulk ?? 0, row.count) - Math.min(row.unhoused ?? 0, row.count);
 
 /**
@@ -178,6 +178,8 @@ export async function unhouseFromPocket(
   variant?: VariantSlug,
   database: SwuDatabase = db,
   now = Date.now(),
+  /** With `variant`, takes the copy from this exact printing (one of a card's several promos). */
+  num?: string,
 ): Promise<Unhoused> {
   const result = await database.transaction(
     'rw',
@@ -186,12 +188,18 @@ export async function unhouseFromPocket(
     async (): Promise<Unhoused> => {
       const { rows, pocket } = await readPocket(database, setKey, base);
       let moved = 0;
-      for (const row of rows) {
-        if (variant && row.variant !== variant) continue;
-        const take = variant
-          ? Math.min(1, pocket[row.variant] ?? 0)
-          : Math.min(pocket[row.variant] ?? 0, row.count);
+      // What the pocket still has of each variant: several rows of one variant (a card's
+      // promos) share it, so each row can only give what is left.
+      const left = new Map(Object.entries(pocket) as Array<[VariantSlug, number]>);
+      const candidates = [...rows]
+        .filter((row) => (!variant || row.variant === variant) && (!num || row.num === num))
+        .sort((a, b) => binderPart(b) - binderPart(a));
+      for (const row of candidates) {
+        if (variant && moved >= 1) break;
+        const room = Math.min(left.get(row.variant) ?? 0, binderPart(row));
+        const take = variant ? Math.min(1, room) : room;
         if (take <= 0) continue;
+        left.set(row.variant, (left.get(row.variant) ?? 0) - take);
         moved += take;
         await database.owned.put(
           withPlaces(row, Math.min(row.bulk ?? 0, row.count), (row.unhoused ?? 0) + take, now),

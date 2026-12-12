@@ -303,6 +303,40 @@ describe('houseCopies and addUnhousedCopy', () => {
 });
 
 describe('unhouseFromPocket (removing a card in the Binder)', () => {
+  describe('a card with two promos', () => {
+    const promos = () => [own('P25-5', 'promo', 1), own('G25-2', 'promo', 2, { bulk: 1 })];
+
+    it('takes one copy in all, not one from each promo', async () => {
+      await database.owned.bulkPut(promos());
+      const result = await unhouseFromPocket('SOR', 5, 'promo', database);
+      expect(result.moved).toBe(1);
+      const rows = await database.owned.toArray();
+      expect(rows.reduce((n, r) => n + (r.unhoused ?? 0), 0)).toBe(1);
+    });
+
+    it('takes it from the exact promo that was clicked', async () => {
+      await database.owned.bulkPut([own('P25-5', 'promo', 2), own('G25-2', 'promo', 2)]);
+      const result = await unhouseFromPocket('SOR', 5, 'promo', database, 7, 'G25-2');
+      expect(result.moved).toBe(1);
+      expect((await row('SOR:P25-5')).unhoused).toBeUndefined();
+      expect(await row('SOR:G25-2')).toMatchObject({ count: 2, unhoused: 1 });
+    });
+
+    it('moves nothing for a promo with no copy in the binder', async () => {
+      await database.owned.bulkPut(promos());
+      const result = await unhouseFromPocket('SOR', 5, 'promo', database, 7, 'G25-2');
+      // G25-2's two copies: one bulk, one in the binder, so one can still go.
+      expect(result.moved).toBe(1);
+      expect((await unhouseFromPocket('SOR', 5, 'promo', database, 7, 'G25-2')).moved).toBe(0);
+    });
+
+    it('empties the pocket without counting the shared promo pocket twice', async () => {
+      await database.owned.bulkPut(promos());
+      const { moved } = await unhouseFromPocket('SOR', 5, undefined, database);
+      expect(moved).toBe(2);
+    });
+  });
+
   it('keeps the copy owned but out of the pocket, rather than dropping it', async () => {
     await database.owned.put(own('005', 'normal', 3, { bulk: 1 }));
     const result = await unhouseFromPocket('SOR', 5, 'normal', database);
