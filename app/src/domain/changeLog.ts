@@ -151,6 +151,12 @@ export function deckLines(before: SavedDeck | null, after: SavedDeck | null): De
 
 export type DeckChange = { id: string; before: SavedDeck | null; after: SavedDeck | null };
 
+/** Whether two versions of a deck are the same. `updatedAt` moves on every save; it isn't a change. */
+export function sameDeck(a: SavedDeck | null, b: SavedDeck | null): boolean {
+  const strip = (d: SavedDeck | null) => (d ? JSON.stringify({ ...d, updatedAt: '' }) : null);
+  return strip(a) === strip(b);
+}
+
 /** Which decks differ between two stored libraries (saved decks only). */
 export function diffLibraries(beforeJson: string | null, afterJson: string | null): DeckChange[] {
   const b = new Map(parseDeckLibrary(beforeJson).customDecks.map((d) => [d.id, d]));
@@ -159,9 +165,7 @@ export function diffLibraries(beforeJson: string | null, afterJson: string | nul
   for (const id of new Set([...b.keys(), ...a.keys()])) {
     const from = b.get(id) ?? null;
     const to = a.get(id) ?? null;
-    // `updatedAt` moves on every save; it is not a change on its own.
-    const strip = (d: SavedDeck | null) => (d ? JSON.stringify({ ...d, updatedAt: '' }) : null);
-    if (strip(from) !== strip(to)) out.push({ id, before: from, after: to });
+    if (!sameDeck(from, to)) out.push({ id, before: from, after: to });
   }
   return out;
 }
@@ -179,6 +183,8 @@ export type ChangeEntry = {
   key: string;
   before: OwnedSnap | SavedDeck | null;
   after: OwnedSnap | SavedDeck | null;
+  /** When this change was undone, if it has been. */
+  undone?: number;
 };
 
 export type ChangeGroup = {

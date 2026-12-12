@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 
 import { listChanges } from '~/data/changeLog';
+import { undoEntries, type UndoResult } from '~/data/undoChange';
 import { exactLabel, variantLabel, type LoadedSet } from '~/domain/catalog';
 import {
   deckLines,
@@ -13,6 +14,7 @@ import {
 } from '~/domain/changeLog';
 import type { SavedDeck } from '~/domain/decks';
 import type { SetKey } from '~/domain/types';
+import { useToast } from '~/ui/toastContext';
 
 import styles from './HistoryPage.module.css';
 
@@ -59,12 +61,22 @@ function describe(
   };
 }
 
+/** Changes made by another device arriving through sync belong to that device's history. */
+const NOT_UNDOABLE = new Set(['Sync from another device', 'First sync']);
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Large groups, like an import, ask first. */
+const CONFIRM_ABOVE = 20;
+
 /**
  * Every change to the collection and decks on this device: what changed, when, and what
  * caused it, grouped by action. Read-only for now; undo comes later.
  */
 export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) {
   const entries = useLiveQuery(() => listChanges(), []);
+  const showToast = useToast();
+  const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
   const [source, setSource] = useState('');
   const [area, setArea] = useState('');
@@ -74,6 +86,40 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
     () => [...new Set((entries ?? []).map((e) => e.source))].sort(),
     [entries],
   );
+
+  function report(result: UndoResult, retry?: () => void) {
+    const parts = [
+      result.undone > 0 && `Undid ${plural(result.undone, 'change')}.`,
+      result.conflicts.length > 0 &&
+        `${plural(result.conflicts.length, 'change')} left alone because the card or deck has changed since.`,
+      result.alreadyUndone > 0 && `${plural(result.alreadyUndone, 'change')} already undone.`,
+    ].filter(Boolean);
+    showToast({
+      tone: result.undone > 0 ? 'success' : 'info',
+      message: parts.join(' ') || 'Nothing to undo.',
+      ...(retry &&
+        result.conflicts.length > 0 && {
+          action: { label: 'Set it back anyway', onAction: retry },
+        }),
+    });
+  }
+
+  async function undo(list: ChangeEntry[]) {
+    if (list.length > CONFIRM_ABOVE) {
+      const ok = window.confirm(
+        `Undo ${list.length} changes? Anything edited since is left alone. A restore point is saved first.`,
+      );
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      const result = await undoEntries(list);
+      // One change can be forced; a whole action never is, so a bulk undo can't overwrite later work.
+      report(result, list.length === 1 ? () => void undoEntries(list, { force: true }) : undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const groups = useMemo(() => {
     const cutoff = RANGES[range]![1] === Infinity ? 0 : Date.now() - RANGES[range]![1] * DAY;
@@ -93,7 +139,8 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
       <h1 className={styles.title}>History</h1>
       <p className={styles.lead}>
         Changes to your collection and decks on this device, newest first, grouped by what caused
-        them. Kept for 90 days. It is only a record: nothing here changes your data.
+        them. Kept for 90 days. Undo puts a change back, unless the card or deck has been edited
+        since; a restore point is saved first.
       </p>
       <div className={styles.filters}>
         <input
@@ -140,6 +187,18 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                     {group.entries.length} {group.entries.length === 1 ? 'change' : 'changes'}
                   </span>
                 </summary>
+                {!NOT_UNDOABLE.has(group.source) && group.entries.some((e) => !e.undone) && (
+                  <div className={styles.groupActions}>
+                    <button
+                      type="button"
+                      className={styles.undo}
+                      disabled={busy}
+                      onClick={() => void undo(group.entries)}
+                    >
+                      {group.entries.length === 1 ? 'Undo' : `Undo all ${group.entries.length}`}
+                    </button>
+                  </div>
+                )}
                 <ul className={styles.entries}>
                   {group.entries.slice(0, 200).map((entry) => {
                     const { what, detail, lines } = describe(entry, sets);
@@ -155,6 +214,23 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                               {line}
                             </li>
                           ))}
+                          {entry.undone ? (
+                            <li className={styles.undone}>Undone</li>
+                          ) : (
+                            !NOT_UNDOABLE.has(entry.source) &&
+                            group.entries.length > 1 && (
+                              <li>
+                                <button
+                                  type="button"
+                                  className={styles.undo}
+                                  disabled={busy}
+                                  onClick={() => void undo([entry])}
+                                >
+                                  Undo
+                                </button>
+                              </li>
+                            )
+                          )}
                         </ul>
                       </li>
                     );
