@@ -9,6 +9,7 @@ import {
 } from '~/domain/restorePoints';
 import type { SetKey } from '~/domain/types';
 
+import { labelled } from './changeLog';
 import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
 import {
   db,
@@ -113,7 +114,7 @@ export type RestoreResult = {
  * rows and says so, and sync carries the change to the other devices like any other. A
  * point is taken first, so the restore can be undone.
  */
-export async function restorePoint(
+async function restorePointImpl(
   point: RestorePoint,
   areas: RestoreAreas,
   database: SwuDatabase = db,
@@ -125,7 +126,7 @@ export async function restorePoint(
     if (areas.inventory) {
       for (const row of await database.owned.toArray()) sets.add(row.setKey);
       for (const row of point.owned) sets.add(row.setKey);
-      await database.owned.clear();
+      await database.owned.toCollection().delete();
       if (point.owned.length) {
         await database.owned.bulkPut(point.owned.map((r: PointRow) => ({ ...r }) as OwnedPrinting));
       }
@@ -144,14 +145,18 @@ export async function restorePoint(
 }
 
 /** Restores exactly what a point held, both areas: the undo for a restore. */
-export async function undoRestore(
+async function undoRestoreImpl(
   point: RestorePoint,
   database: SwuDatabase = db,
   now = Date.now(),
 ): Promise<void> {
-  await restorePoint(point, { inventory: true, decks: true }, database, now);
+  await restorePointImpl(point, { inventory: true, decks: true }, database, now);
 }
 
 export async function deleteRestorePoint(id: string, database: SwuDatabase = db): Promise<void> {
   await database.restorePoints.delete(id);
 }
+
+// A restore is an ordinary edit; the change log shows it under this name.
+export const restorePoint = labelled('Restore', restorePointImpl);
+export const undoRestore = labelled('Undo restore', undoRestoreImpl);

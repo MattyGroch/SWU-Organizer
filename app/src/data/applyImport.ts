@@ -11,6 +11,7 @@ import type { SetKey } from '~/domain/types';
 
 import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
 import { db, printingId, type OwnedPrinting, type SwuDatabase } from './db';
+import { labelled } from './changeLog';
 import { takeRestorePoint } from './restorePoints';
 
 /**
@@ -93,7 +94,7 @@ function nextCount(mode: ImportMode, existing: number, imported: number): number
  * The whole thing — clears, writes and an optional deck restore — runs in one
  * transaction, so a failure part-way cannot leave a half-replaced collection.
  */
-export async function applyImport(
+async function applyImportImpl(
   printings: readonly ImportedPrinting[],
   mode: ImportMode,
   { deckLibrary, spillOver, database = db, now = Date.now() }: ApplyOptions = {},
@@ -119,7 +120,7 @@ export async function applyImport(
         touched.add(row.setKey);
         copiesDelta -= row.count;
       }
-      await database.owned.clear();
+      await database.owned.toCollection().delete();
     } else if (mode === 'replaceSets') {
       for (const setKey of new Set(combined.map((p) => p.setKey))) {
         const rows = await database.owned.where('setKey').equals(setKey).toArray();
@@ -228,3 +229,6 @@ export async function buildExport(
     decks: parseDeckLibrary(libraryRow?.json ?? null),
   };
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const applyImport = labelled('Import', applyImportImpl);

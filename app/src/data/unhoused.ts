@@ -10,6 +10,7 @@ import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
 import { readDeckLibrary, writeDeckLibraryQuietly } from './deckLibrary';
 import { db, emptyOwnedRow, printingId, type OwnedPrinting, type SwuDatabase } from './db';
 import { readPocket, type CardSnapshot } from './pocket';
+import { labelled } from './changeLog';
 
 /**
  * Unhoused copies: owned, but in no binder pocket, bulk box or deck until put away.
@@ -51,7 +52,7 @@ export const binderPart = (row: OwnedPrinting) =>
  *
  * Returns whether a copy became unhoused.
  */
-export async function removeFromBox(
+async function removeFromBoxImpl(
   deckId: string,
   setKey: SetKey,
   baseNumber: number,
@@ -133,7 +134,7 @@ export type Housed = { binder: number; bulk: number };
  * stack holds, so other unhoused copies (a card taken out of a deck) wait their turn.
  * One printing at a time, each planned after the one before is filed.
  */
-export async function houseCopies(
+async function houseCopiesImpl(
   cards: ReadonlyArray<Pick<OwnedPrinting, 'setKey' | 'base' | 'num' | 'variant'>>,
   quotaOf: (setKey: SetKey, base: number) => number,
   database: SwuDatabase = db,
@@ -172,7 +173,7 @@ export type Unhoused = { moved: number; before: CardSnapshot };
  * moved, with the card as it was for undo; `moved` is 0, changing nothing, when the pocket
  * has none.
  */
-export async function unhouseFromPocket(
+async function unhouseFromPocketImpl(
   setKey: SetKey,
   base: number,
   variant?: VariantSlug,
@@ -220,7 +221,7 @@ export type Dropped = { removed: number; before: CardSnapshot };
  * unhoused copies by default), never more than are unhoused, and deletes the row if none
  * are left. Returns null, changing nothing, when no copy is unhoused. `before` undoes it.
  */
-export async function dropUnhoused(
+async function dropUnhousedImpl(
   item: Pick<OwnedPrinting, 'setKey' | 'base' | 'num'>,
   n: number = Infinity,
   database: SwuDatabase = db,
@@ -273,7 +274,7 @@ export async function planPutAway(
  * Returns null, changing nothing, when no copy is unhoused. `before` undoes it. With
  * `copies`, only that many are put away and the rest stay unhoused.
  */
-export async function putAway(
+async function putAwayImpl(
   item: Pick<OwnedPrinting, 'setKey' | 'base' | 'num' | 'variant'>,
   quota: number,
   force?: 'bulk',
@@ -316,3 +317,10 @@ export async function putAway(
   if (result) notifyInventoryChanged(item.setKey);
   return result;
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const putAway = labelled('Put away', putAwayImpl);
+export const houseCopies = labelled('Put away', houseCopiesImpl);
+export const dropUnhoused = labelled('Put away', dropUnhousedImpl);
+export const removeFromBox = labelled('Removed from the bulk box', removeFromBoxImpl);
+export const unhouseFromPocket = labelled('Moved out of the binder', unhouseFromPocketImpl);

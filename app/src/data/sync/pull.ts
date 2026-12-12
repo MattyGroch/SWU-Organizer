@@ -3,6 +3,7 @@ import { mergeDeckLibraries, mergeInventory } from '~/domain/syncMerge';
 import { parseDeckLibrary, type DeckLibrary } from '~/domain/decks';
 
 import { db, type SwuDatabase } from '../db';
+import { labelled } from '../changeLog';
 import { readDeckLibrary, writeDeckLibraryQuietly } from '../deckLibrary';
 
 import { DECK_LIBRARY_KEY } from './decks';
@@ -139,7 +140,7 @@ export type FirstSyncChoice = 'cloud' | 'device' | 'merge';
  * - `device` — the cloud takes this device's copy; anything only in the cloud is removed.
  * - `merge`  — both kept: the higher count per printing, every deck from both sides.
  */
-export async function resolveFirstSync(
+async function resolveFirstSyncImpl(
   bundle: Pick<SyncBundle, 'inventory' | 'decks'>,
   snapshot: CloudSnapshot,
   choice: FirstSyncChoice,
@@ -188,3 +189,6 @@ export async function resolveFirstSync(
   bundle.inventory.markPulled();
   bundle.decks.markPulled();
 }
+
+// The first-sync choice rewrites local data, so its writes are logged under that name.
+export const resolveFirstSync = labelled('First sync', resolveFirstSyncImpl);

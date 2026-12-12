@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { db } from './data/db';
+import { installChangeLog, pruneChangeLog } from './data/changeLog';
 import { startLedger } from './data/ledger';
 import { ensureDailyPoint } from './data/restorePoints';
 import { startInstanceWatch, storageHealth } from './data/storageHealth';
@@ -34,11 +35,14 @@ const sync = startSync(queryClient);
 // and decks, so it never holds anything they don't.
 startLedger();
 
+// Logs what changes in the collection and decks, for the History page. Local only.
+installChangeLog();
 // Keeps a restore point from the last day, so there is always something recent to go back
-// to (see the Restore points dialog). Local only, and a failure here must never stop the app.
+// to (see the Restore points dialog), and trims the change log. Local only, and a failure
+// here must never stop the app.
 void db
   .open()
-  .then(() => ensureDailyPoint())
+  .then(() => Promise.all([ensureDailyPoint(), pruneChangeLog()]))
   .catch(() => {});
 
 // Opening can wait forever too (another copy of the app blocking it), so it is watched

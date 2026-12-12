@@ -1,0 +1,173 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo, useState } from 'react';
+
+import { listChanges } from '~/data/changeLog';
+import { exactLabel, variantLabel, type LoadedSet } from '~/domain/catalog';
+import {
+  deckLines,
+  changeKind,
+  groupEntries,
+  ownedLines,
+  type ChangeEntry,
+  type OwnedSnap,
+} from '~/domain/changeLog';
+import type { SavedDeck } from '~/domain/decks';
+import type { SetKey } from '~/domain/types';
+
+import styles from './HistoryPage.module.css';
+
+const DAY = 86_400_000;
+const RANGES = [
+  ['Any time', Infinity],
+  ['Last 24 hours', 1],
+  ['Last 7 days', 7],
+  ['Last 30 days', 30],
+] as const;
+
+const when = (at: number) =>
+  new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** What one entry is about, and what changed, as readable text. */
+function describe(
+  entry: ChangeEntry,
+  sets: ReadonlyMap<SetKey, LoadedSet>,
+): { what: string; detail: string; lines: string[] } {
+  if (entry.area === 'inventory') {
+    const snap = (entry.after ?? entry.before) as OwnedSnap;
+    const set = sets.get(snap.setKey);
+    const name = set?.cardsByBase.get(snap.base)?.name ?? `#${snap.base}`;
+    const printing = set?.printingsByBase.get(snap.base)?.find((p) => p.num === snap.num);
+    const label = printing
+      ? exactLabel(printing, set?.printingsByBase.get(snap.base) ?? [])
+      : variantLabel(snap.variant);
+    return {
+      what: name,
+      detail: `${snap.setKey} ${snap.num} · ${label}`,
+      lines: ownedLines(entry.before as OwnedSnap | null, entry.after as OwnedSnap | null),
+    };
+  }
+  const before = entry.before as SavedDeck | null;
+  const after = entry.after as SavedDeck | null;
+  return {
+    what: (after ?? before)?.name ?? entry.key,
+    detail: 'Deck',
+    lines: deckLines(before, after).map((l) => {
+      if (!l.card) return l.text;
+      const name = sets.get(l.card.setKey)?.cardsByBase.get(l.card.base)?.name ?? `#${l.card.base}`;
+      return `${name}: ${l.text}`;
+    }),
+  };
+}
+
+/**
+ * Every change to the collection and decks on this device: what changed, when, and what
+ * caused it, grouped by action. Read-only for now; undo comes later.
+ */
+export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) {
+  const entries = useLiveQuery(() => listChanges(), []);
+  const [text, setText] = useState('');
+  const [source, setSource] = useState('');
+  const [area, setArea] = useState('');
+  const [range, setRange] = useState(0);
+
+  const sources = useMemo(
+    () => [...new Set((entries ?? []).map((e) => e.source))].sort(),
+    [entries],
+  );
+
+  const groups = useMemo(() => {
+    const cutoff = RANGES[range]![1] === Infinity ? 0 : Date.now() - RANGES[range]![1] * DAY;
+    const needle = text.trim().toLowerCase();
+    const kept = (entries ?? []).filter(
+      (e) =>
+        e.at >= cutoff &&
+        (!source || e.source === source) &&
+        (!area || e.area === area) &&
+        (!needle || describe(e, sets).what.toLowerCase().includes(needle)),
+    );
+    return groupEntries(kept);
+  }, [entries, text, source, area, range, sets]);
+
+  return (
+    <section className={styles.page}>
+      <h1 className={styles.title}>History</h1>
+      <p className={styles.lead}>
+        Changes to your collection and decks on this device, newest first, grouped by what caused
+        them. Kept for 90 days. It is only a record: nothing here changes your data.
+      </p>
+      <div className={styles.filters}>
+        <input
+          type="search"
+          aria-label="Search by card or deck"
+          placeholder="Search by card or deck"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <select aria-label="Cause" value={source} onChange={(e) => setSource(e.target.value)}>
+          <option value="">Any cause</option>
+          {sources.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+        <select aria-label="Area" value={area} onChange={(e) => setArea(e.target.value)}>
+          <option value="">Inventory and decks</option>
+          <option value="inventory">Inventory</option>
+          <option value="decks">Decks</option>
+        </select>
+        <select aria-label="When" value={range} onChange={(e) => setRange(Number(e.target.value))}>
+          {RANGES.map(([label], i) => (
+            <option key={label} value={i}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {entries === undefined ? null : groups.length === 0 ? (
+        <p className={styles.empty}>
+          {entries.length === 0
+            ? 'Nothing logged yet. Changes you make from now on will show up here.'
+            : 'No changes match those filters.'}
+        </p>
+      ) : (
+        <ul className={styles.groups}>
+          {groups.map((group) => (
+            <li key={group.groupId} className={styles.group}>
+              <details>
+                <summary className={styles.summary}>
+                  <span className={styles.source}>{group.source}</span>
+                  <span className={styles.when}>{when(group.at)}</span>
+                  <span className={styles.count}>
+                    {group.entries.length} {group.entries.length === 1 ? 'change' : 'changes'}
+                  </span>
+                </summary>
+                <ul className={styles.entries}>
+                  {group.entries.slice(0, 200).map((entry) => {
+                    const { what, detail, lines } = describe(entry, sets);
+                    return (
+                      <li key={entry.id} className={styles.entry}>
+                        <div className={styles.card}>
+                          <span className={styles.what}>{what}</span>
+                          <span className={styles.detail}>{detail}</span>
+                        </div>
+                        <ul className={styles.chips}>
+                          {(lines.length ? lines : ['changed']).map((line) => (
+                            <li key={line} className={styles.chip} data-kind={changeKind(entry)}>
+                              {line}
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    );
+                  })}
+                  {group.entries.length > 200 && (
+                    <li className={styles.count}>and {group.entries.length - 200} more</li>
+                  )}
+                </ul>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

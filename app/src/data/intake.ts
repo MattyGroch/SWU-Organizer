@@ -37,6 +37,7 @@ import {
 } from './db';
 import { heldFromBinder, readLibrary, spillCards, type QuotaOf } from './spill';
 import { closeOpenStack, discardOpenStack } from './stacks';
+import { labelled } from './changeLog';
 
 /**
  * The intake queue: cards on their way into the collection.
@@ -169,7 +170,7 @@ const SCAN_LABEL: Record<ScanKind, string> = {
  * then too (see `commitBatch`); a scanned deck's copies go into its box instead (see
  * `buildScannedDeck`).
  */
-export async function queueScan(
+async function queueScanImpl(
   printing: QueuedPrinting,
   {
     database = db,
@@ -518,7 +519,7 @@ export type CommitReport = {
  * was full, and a better printing bumping a weaker one, with no special case for either.
  * Without `quotaOf`, nothing moves.
  */
-export async function commitBatch(
+async function commitBatchImpl(
   batchId: string,
   {
     database = db,
@@ -701,7 +702,7 @@ export type BuildDeckResult =
  * The deck is saved and the batch made its deck batch first, then committed. Should the
  * commit fail, the deck is saved unbuilt and its batch waits in Intake like any deck's.
  */
-export async function buildScannedDeck(
+async function buildScannedDeckImpl(
   batchId: string,
   name: string,
   sets: ReadonlyMap<SetKey, LoadedSet>,
@@ -741,3 +742,8 @@ export async function buildScannedDeck(
   const report = await commitBatch(batchId, { database, now, quotaOf });
   return { ok: true, deck, report };
 }
+
+// Writes made by these are logged under their label (see `changeLog.ts`).
+export const commitBatch = labelled('Intake', commitBatchImpl);
+export const queueScan = labelled('Scan', queueScanImpl);
+export const buildScannedDeck = labelled('Built a scanned deck', buildScannedDeckImpl);

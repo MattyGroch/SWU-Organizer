@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 
 import type { VariantSlug } from '~/domain/catalog';
+import type { ChangeEntry } from '~/domain/changeLog';
 import type { LedgerHome } from '~/domain/ledgerDerive';
 import type { Pull, StackFate } from '~/domain/putAway';
 import type { SetKey } from '~/domain/types';
@@ -214,6 +215,9 @@ export function withCount(row: OwnedPrinting, count: number, now: number): Owned
   };
 }
 
+/** A change log entry as stored (see `data/changeLog.ts`). */
+export type ChangeLogRow = ChangeEntry;
+
 /** A restore point as stored (see `data/restorePoints.ts`). */
 export type RestorePointRow = {
   id: string;
@@ -236,6 +240,7 @@ export class SwuDatabase extends Dexie {
   intakeLines!: EntityTable<IntakeLine, 'id'>;
   stacks!: EntityTable<StackRow, 'id'>;
   stackCards!: EntityTable<StackCardRow, 'id'>;
+  changeLog!: EntityTable<ChangeLogRow, 'id'>;
   restorePoints!: EntityTable<RestorePointRow, 'id'>;
 
   constructor(name = 'swu-organizer') {
@@ -274,6 +279,12 @@ export class SwuDatabase extends Dexie {
     // and local only: never synced, so no other device or the server sees them.
     this.version(6).stores({
       restorePoints: 'id, createdAt',
+    });
+
+    // The change log: what changed and when, kept on this device. Additive and local only:
+    // never synced, so no other device or the server sees it.
+    this.version(7).stores({
+      changeLog: 'id, at, groupId, key',
     });
   }
 }

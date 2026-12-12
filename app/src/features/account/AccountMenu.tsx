@@ -136,6 +136,9 @@ export function AccountMenu() {
             >
               Restore points
             </button>
+            <a className={styles.button} href="/history">
+              History
+            </a>
             {isBetaHost() && (
               <a className={styles.button} href="/ledger-check">
                 Ledger check
