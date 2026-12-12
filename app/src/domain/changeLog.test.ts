@@ -38,6 +38,7 @@ const deck = (extra: Partial<SavedDeck> = {}): SavedDeck => ({
   copies: 1,
   sourceText: '',
   constructed: false,
+  pulledCards: [],
   ...extra,
 });
 
