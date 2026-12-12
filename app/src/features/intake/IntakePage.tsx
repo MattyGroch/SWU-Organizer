@@ -8,13 +8,7 @@ import { addDeckCopies } from '~/data/addMissing';
 import { printingFor } from '~/data/inventory';
 import { rebuildLedger } from '~/data/ledger';
 import { restoreCard } from '~/data/pocket';
-import {
-  dropUnhoused,
-  planPutAway,
-  putAway,
-  type PutAway as PutAwayResult,
-  retagCopy,
-} from '~/data/unhoused';
+import { dropUnhoused, planPutAway, putAway, type PutAway as PutAwayResult } from '~/data/unhoused';
 import type { HomePlan } from '~/domain/homePlan';
 import { quotaForCard } from '~/domain/ownership';
 import {
@@ -46,6 +40,7 @@ import {
 } from '~/domain/catalog';
 import { deckContentsFromRows, type DeckContentsFailureReason } from '~/domain/deckContents';
 import type { Orphan } from '~/domain/ledger';
+import { promoGroups } from '~/domain/promoCheck';
 import type { SetKey } from '~/domain/types';
 import type { SearchSuggestion } from '~/domain/search';
 import { CardSearch } from '~/features/search/CardSearch';
@@ -114,7 +109,7 @@ export function IntakePage({ sets }: Props) {
 
       {orphans.length > 0 && <NotInInventory orphans={orphans} sets={sets} />}
 
-      <PromoVersions sets={sets} />
+      <PromosToConfirm sets={sets} />
 
       <StackList />
     </div>
@@ -422,97 +417,28 @@ function UnhousedItem({ row, sets }: { row: UnhousedRow; sets: Map<SetKey, Loade
 }
 
 /**
- * Promos with more than one version. The collection records which promo a copy is (`P25-95`
- * or `G25-2`), but copies recorded before that was possible sit under the card's first
- * number, whatever you actually hold. This lists every owned promo of such a card, so each
- * copy can be moved to the version it really is. Nothing here is guessed or counted as
- * waiting: it is only for you to correct.
+ * Promos the collection can't tell apart yet: owned promos of a card with several promo
+ * numbers that were never confirmed. The promo check walks through them with pictures.
  */
-function PromoVersions({ sets }: { sets: Map<SetKey, LoadedSet> }) {
-  const showToast = useToast();
-  const [busy, setBusy] = useState(false);
+function PromosToConfirm({ sets }: { sets: Map<SetKey, LoadedSet> }) {
   const owned = useLiveQuery(
     () => db.owned.filter((r) => r.variant === 'promo' || r.variant === 'promo-foil').toArray(),
     [],
   );
-  const rows = (owned ?? [])
-    .map((row) => {
-      const printings = sets.get(row.setKey)?.exactByBase.get(row.base) ?? [];
-      const others = printings.filter((p) => p.variant === row.variant && p.num !== row.num);
-      return { row, printings, others };
-    })
-    .filter(({ others }) => others.length > 0)
-    .sort(
-      (a, b) =>
-        a.row.setKey.localeCompare(b.row.setKey) ||
-        a.row.base - b.row.base ||
-        a.row.num.localeCompare(b.row.num),
-    );
-  if (rows.length === 0) return null;
-
-  async function move(row: (typeof rows)[number]['row'], to: Printing, name: string) {
-    setBusy(true);
-    try {
-      const result = await retagCopy(row, to);
-      if (!result.moved) return;
-      await rebuildLedger();
-      showToast({
-        tone: 'success',
-        message: `One ${name} is now recorded as ${to.num}.`,
-        action: {
-          label: 'Undo',
-          onAction: async () => {
-            await restoreCard(result.before);
-            await rebuildLedger();
-          },
-        },
-      });
-    } catch {
-      showToast({ tone: 'danger', message: 'Could not change that promo.' });
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const waiting = promoGroups(owned ?? [], sets).filter((g) => g.unchecked).length;
+  if (waiting === 0) return null;
   return (
-    <details className={styles.orphans}>
-      <summary className={styles.orphansTitle}>
-        Promos with more than one version ({rows.length})
-      </summary>
+    <section className={styles.orphans} aria-label="Promos to confirm">
+      <h2 className={styles.orphansTitle}>Promos to confirm ({waiting})</h2>
       <p className={styles.lead}>
-        These cards have several promos, and the collection keeps them apart. Copies recorded before
-        that sit under the first number. If one is really a different version, move it there, one
-        copy at a time.
+        {waiting === 1 ? 'A card has' : `${waiting} cards have`} more than one promo version, and
+        the collection doesn’t know which you own. Compare each with the real card, with pictures
+        and where the copies are.
       </p>
-      <ul className={styles.homeList}>
-        {rows.map(({ row, printings, others }) => {
-          const name = sets.get(row.setKey)?.cardsByBase.get(row.base)?.name ?? `#${row.base}`;
-          return (
-            <li key={row.id} className={styles.homeRow}>
-              <span className={styles.orphanText}>
-                <span>
-                  <strong>{row.count}×</strong> {name} ({row.setKey}), {exactLabel(row, printings)}
-                </span>
-              </span>
-              <span className={styles.orphanActions}>
-                {others.map((other) => (
-                  <button
-                    key={other.num}
-                    type="button"
-                    className={styles.action}
-                    disabled={busy}
-                    title={`Record one copy as ${other.num}`}
-                    onClick={() => void move(row, other, name)}
-                  >
-                    Make one {other.num}
-                  </button>
-                ))}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+      <Link to="/promo-check" className={styles.primary}>
+        Start the promo check
+      </Link>
+    </section>
   );
 }
 

@@ -461,7 +461,7 @@ const lof = toLoadedSet(
   new Map(),
 );
 
-describe('Intake: promos with more than one version', () => {
+describe('Intake: promos to confirm', () => {
   beforeEach(async () => {
     await db.open();
     await Promise.all([db.owned.clear(), db.intakeBatches.clear(), db.intakeLines.clear()]);
@@ -507,29 +507,26 @@ describe('Intake: promos with more than one version', () => {
     expect(await db.owned.get('LOF:P25-95')).toBeUndefined();
   });
 
-  it('lists owned promos of such cards, and moves a copy to the version it really is', async () => {
-    await db.owned.put({
+  it('offers the promo check for unconfirmed promos, and hides it once confirmed', async () => {
+    const row = {
       id: 'LOF:P25-95',
-      setKey: 'LOF',
+      setKey: 'LOF' as const,
       base: 39,
       num: 'P25-95',
-      variant: 'promo',
+      variant: 'promo' as const,
       count: 2,
       updatedAt: 1,
-    });
+    };
+    await db.owned.put(row);
     renderLof();
-    await userEvent.click(await screen.findByText(/Promos with more than one version/));
-    await userEvent.click(await screen.findByRole('button', { name: 'Make one G25-2' }));
-    await waitFor(async () => {
-      expect(await db.owned.get('LOF:P25-95')).toMatchObject({ count: 1 });
-      expect(await db.owned.get('LOF:G25-2')).toMatchObject({ count: 1, variant: 'promo' });
-    });
+    expect(await screen.findByText(/Promos to confirm \(1\)/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Start the promo check' })).toHaveAttribute(
+      'href',
+      '/promo-check',
+    );
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(async () => {
-      expect(await db.owned.get('LOF:P25-95')).toMatchObject({ count: 2 });
-      expect(await db.owned.get('LOF:G25-2')).toBeUndefined();
-    });
+    await db.owned.put({ ...row, checked: true });
+    await waitFor(() => expect(screen.queryByText(/Promos to confirm/)).not.toBeInTheDocument());
   });
 
   it('shows nothing for a promo that has only one version', async () => {
@@ -544,7 +541,7 @@ describe('Intake: promos with more than one version', () => {
     });
     renderLof();
     await screen.findByText('Intake');
-    expect(screen.queryByText(/Promos with more than one version/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Promos to confirm/)).not.toBeInTheDocument();
   });
 });
 

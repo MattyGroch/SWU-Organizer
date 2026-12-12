@@ -13,6 +13,8 @@ export type ImportedPrinting = {
   bulk?: number;
   /** How many of `count` have no home yet. Only this app's own backups say. */
   unhoused?: number;
+  /** The promo's exact version was confirmed. Only this app's own backups say. */
+  checked?: true;
 };
 
 export type SkipReason =

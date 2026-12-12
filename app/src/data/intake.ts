@@ -543,7 +543,16 @@ export async function commitBatch(
         const next = withLines(rows, ofCard, now);
         // Loose cards (scanned or looked up by hand) arrive owned but in no home: they are
         // filed by putting them away, from Intake or by finishing the stack (`putAway`).
-        await database.owned.bulkPut(arrivesUnhoused ? withUnhoused(next, ofCard) : next);
+        const written = arrivesUnhoused ? withUnhoused(next, ofCard) : next;
+        // Choosing the exact promo in the review is the confirmation the promo check asks for.
+        const reviewed = new Set(ofCard.map((line) => line.num));
+        await database.owned.bulkPut(
+          written.map((row) =>
+            (row.variant === 'promo' || row.variant === 'promo-foil') && reviewed.has(row.num)
+              ? { ...row, checked: true as const }
+              : row,
+          ),
+        );
         touched.add(setKey);
         for (const line of ofCard) copies += line.count;
       }

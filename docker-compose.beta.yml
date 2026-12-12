@@ -42,7 +42,7 @@ services:
       - COOKIE_SECURE=true
       - TRUST_PROXY=true
       # Refuse sync writes from builds older than data format 3 (see docs/deploy.md).
-      - REQUIRE_SCHEMA=3
+      - REQUIRE_SCHEMA=4
     volumes:
       # Its own database, seeded from a snapshot of production's. Not production's folder.
       - /var/config/swu-organizer-beta:/config

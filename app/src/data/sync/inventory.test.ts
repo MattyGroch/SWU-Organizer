@@ -329,3 +329,48 @@ describe('unhoused copies on the wire', () => {
     expect(mergeInventory(unhoused, added, base)).toEqual({ '059': 4, '059@unhoused': 1 });
   });
 });
+
+describe('confirmed promos on the wire', () => {
+  const lofSet = toLoadedSet(
+    parseSetCatalog({
+      setKey: 'LOF',
+      label: 'LOF',
+      cards: [
+        {
+          base: 39,
+          name: 'Darth Sidious',
+          type: 'Unit',
+          aspects: [],
+          printings: [
+            { num: '039', variant: 'normal' },
+            { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
+          ],
+        },
+      ],
+    }),
+    new Map(),
+  );
+
+  it('rides along as "<num>@checked" and reads back', async () => {
+    await applyInventoryPayload(
+      'LOF',
+      { 'P25-95': 1, 'G25-2': 2, 'G25-2@checked': 1 },
+      lofSet,
+      database,
+    );
+    expect((await database.owned.get('LOF:G25-2'))?.checked).toBe(true);
+    expect((await database.owned.get('LOF:P25-95'))?.checked).toBeUndefined();
+    expect(await snapshotSet('LOF', database)).toEqual({
+      'P25-95': 1,
+      'G25-2': 2,
+      'G25-2@checked': 1,
+    });
+  });
+
+  it('is not mistaken for a printing, and a payload without it is read as before', () => {
+    const { rows, unknown } = payloadToOwned('LOF', { 'P25-95': 1, 'P25-95@checked': 1 }, lofSet);
+    expect(unknown).toEqual([]);
+    expect(rows).toHaveLength(1);
+    expect(payloadToOwned('LOF', { 'P25-95': 1 }, lofSet).rows[0]!.checked).toBeUndefined();
+  });
+});

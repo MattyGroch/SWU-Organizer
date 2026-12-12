@@ -1,5 +1,5 @@
 import type { LoadedSet } from '~/domain/catalog';
-import { BULK_KEY_SUFFIX, UNHOUSED_KEY_SUFFIX } from '~/domain/ownership';
+import { BULK_KEY_SUFFIX, CHECKED_KEY_SUFFIX, UNHOUSED_KEY_SUFFIX } from '~/domain/ownership';
 import { mergeInventory } from '~/domain/syncMerge';
 import type { SetKey } from '~/domain/types';
 
@@ -14,7 +14,8 @@ import { createSyncEngine, makeBroadcastPort, type SyncEngine } from './engine';
  * accepts. Pulled payloads are resolved back through the catalog.
  *
  * Copies in the bulk box ride along under their own key, "059@bulk", so a merge treats
- * them like any other count. Copies with no home yet do the same under "059@unhoused".
+ * them like any other count. Copies with no home yet do the same under "059@unhoused", and
+ * a confirmed promo carries "P25-95@checked".
  */
 
 export type InventoryPayload = Record<string, number>;
@@ -29,6 +30,7 @@ export async function snapshotSet(
     payload[row.num] = row.count;
     if (row.bulk) payload[row.num + BULK_KEY_SUFFIX] = row.bulk;
     if (row.unhoused) payload[row.num + UNHOUSED_KEY_SUFFIX] = row.unhoused;
+    if (row.checked) payload[row.num + CHECKED_KEY_SUFFIX] = 1;
   }
   return payload;
 }
@@ -48,7 +50,13 @@ export function payloadToOwned(
   const byNum = new Map<string, OwnedPrinting>();
   const unknown: string[] = [];
   for (const [num, rawCount] of Object.entries(payload)) {
-    if (num.endsWith(BULK_KEY_SUFFIX) || num.endsWith(UNHOUSED_KEY_SUFFIX)) continue;
+    if (
+      num.endsWith(BULK_KEY_SUFFIX) ||
+      num.endsWith(UNHOUSED_KEY_SUFFIX) ||
+      num.endsWith(CHECKED_KEY_SUFFIX)
+    ) {
+      continue;
+    }
     const count = Number(rawCount);
     if (!Number.isFinite(count) || count <= 0) continue;
 
@@ -78,6 +86,7 @@ export function payloadToOwned(
       count: total,
       ...(totalBulk > 0 && { bulk: totalBulk }),
       ...(totalLoose > 0 && { unhoused: totalLoose }),
+      ...(Number(payload[num + CHECKED_KEY_SUFFIX]) > 0 && { checked: true as const }),
       updatedAt: now,
     });
   }
