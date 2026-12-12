@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 
 import { db } from './data/db';
 import { startLedger } from './data/ledger';
+import { ensureDailyPoint } from './data/restorePoints';
 import { startInstanceWatch, storageHealth } from './data/storageHealth';
 import { startSync } from './data/sync';
 import { SyncProvider } from './features/account/SyncProvider';
@@ -32,6 +33,13 @@ const sync = startSync(queryClient);
 // Keeps the master ledger (docs/ledger-v3.md) current. It is derived from the collection
 // and decks, so it never holds anything they don't.
 startLedger();
+
+// Keeps a restore point from the last day, so there is always something recent to go back
+// to (see the Restore points dialog). Local only, and a failure here must never stop the app.
+void db
+  .open()
+  .then(() => ensureDailyPoint())
+  .catch(() => {});
 
 // Opening can wait forever too (another copy of the app blocking it), so it is watched
 // like any request. A failed open surfaces at the first query; only the wait matters here.

@@ -18,6 +18,7 @@ import {
   type SwuDatabase,
 } from './db';
 import { defaultPrinting } from './inventory';
+import { takeRestorePoint } from './restorePoints';
 
 /**
  * Bulk edits and resets, each undoable.
@@ -93,6 +94,12 @@ export async function bulkAdjust(
   quotaOf: (base: number) => number,
   { unbuildDecks = false, database = db, now = Date.now() }: Options = {},
 ): Promise<BulkResult> {
+  await takeRestorePoint(
+    action === 'clear' ? 'Before clearing cards' : 'Before a bulk change',
+    'auto',
+    database,
+    now,
+  );
   const before: OwnedPrinting[] = [];
   const touched: number[] = [];
   let decksUnbuilt = 0;
@@ -164,6 +171,12 @@ export async function resetCollection(
   setKey: SetKey | undefined,
   { unbuildDecks = false, database = db, now = Date.now() }: Options = {},
 ): Promise<BulkResult> {
+  await takeRestorePoint(
+    setKey ? `Before emptying ${setKey}` : 'Before emptying the collection',
+    'auto',
+    database,
+    now,
+  );
   let rows: OwnedPrinting[] = [];
   let decksUnbuilt = 0;
   let deckLibraryJson: string | null | undefined;
@@ -230,6 +243,7 @@ export async function removeManyFromBulkBox(
   removals: readonly BulkBoxRemoval[],
   { database = db, now = Date.now() }: { database?: SwuDatabase; now?: number } = {},
 ): Promise<{ removed: number; cards: number; undo: Snapshot[] }> {
+  await takeRestorePoint('Before removing from the bulk box', 'auto', database, now);
   const bySet = new Map<SetKey, { bases: number[]; rows: OwnedPrinting[] }>();
   let removed = 0;
   let cards = 0;
@@ -315,6 +329,7 @@ export async function eraseEverything({
   database = db,
   now = Date.now(),
 }: { database?: SwuDatabase; now?: number } = {}): Promise<ErasedSnapshot> {
+  await takeRestorePoint('Before erasing everything', 'auto', database, now);
   let snapshot!: ErasedSnapshot;
 
   await database.transaction(
