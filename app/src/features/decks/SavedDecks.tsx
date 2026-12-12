@@ -32,6 +32,7 @@ import { formatUsd } from '~/ui/format';
 import { useToast } from '~/ui/toastContext';
 
 import { AspectIcons } from '../binder/AspectIcons';
+import { useOrphans } from '../intake/useIntake';
 
 import { DeckPrintingsDialog } from './DeckPrintingsDialog';
 import { DeckMenu } from './DeckMenu';
@@ -130,6 +131,13 @@ export function SavedDecks({
   onViewChange,
   onManagePrecons,
 }: Props) {
+  // Copies a built deck holds that the inventory doesn't have, per deck (see Intake).
+  const orphans = useOrphans();
+  const missingByDeck = useMemo(() => {
+    const byDeck = new Map<string, number>();
+    for (const o of orphans) byDeck.set(o.deckId, (byDeck.get(o.deckId) ?? 0) + o.count);
+    return byDeck;
+  }, [orphans]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [closed, setClosed] = useState<DeckGroupKey[]>(readClosed);
   const decks = library.customDecks;
@@ -183,6 +191,7 @@ export function SavedDecks({
         preconNames={preconNames}
         status={statusOf(deck)}
         upgrades={upgradesByDeck.get(deck.id) ?? []}
+        notInInventory={missingByDeck.get(deck.id) ?? 0}
         prestige={prestigeByDeck.get(deck.id)}
         cardName={(setKey, base) => lookup.get(setKey)?.byNumber.get(base)?.Name ?? `#${base}`}
         holdings={holdings.get(deck.id)}
@@ -304,6 +313,8 @@ type ItemProps = {
   status: DeckStatus;
   /** Better printings in the binder than the ones this built deck holds. */
   upgrades: DeckUpgrade[];
+  /** Copies this built deck holds that aren't in the inventory: placeholders, not real cards. */
+  notInInventory: number;
   /** Prestige printings you could buy for this deck; absent when none apply. */
   prestige: DeckPrestige | undefined;
   cardName: (setKey: SetKey, baseNumber: number) => string;
@@ -635,6 +646,7 @@ function SavedDeckItem({
   preconNames,
   status,
   upgrades,
+  notInInventory,
   prestige,
   cardName,
   holdings,
@@ -801,6 +813,15 @@ function SavedDeckItem({
             >
               ⓘ
             </button>
+          )}
+          {notInInventory > 0 && (
+            <Link
+              to="/intake"
+              className={styles.statusLink}
+              title="The deck holds these copies, but they aren't in your inventory, so it recorded placeholders. Add the real cards in Intake."
+            >
+              ⚠ {notInInventory} not in inventory
+            </Link>
           )}
           {showPrintings && (
             <DeckPrintingsDialog

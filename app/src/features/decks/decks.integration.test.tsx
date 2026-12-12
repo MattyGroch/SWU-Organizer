@@ -252,7 +252,10 @@ describe('decks tab, end to end', () => {
     expect(deck).toMatchObject({ format: 'eternal', sideboard: [{ baseNumber: 33, count: 1 }] });
     expect(deck?.mainDeck).toHaveLength(2);
     expect(deck?.mainDeck[0]).toMatchObject({ baseNumber: 33, count: 2 });
-    expect(within(myDecks()).getByText('Eternal')).toBeInTheDocument();
+    // The list fills from the saved library a moment after the heading shows.
+    expect(
+      await within(myDecks()).findByText('Eternal', {}, { timeout: UI_SETTLES }),
+    ).toBeInTheDocument();
   });
 
   it('builds a new deck: format, leader, base, then cards', async () => {
@@ -411,6 +414,42 @@ describe('decks tab, end to end', () => {
     const dialog = screen.getByRole('dialog', { name: /Printings in/ });
     expect(within(dialog).getAllByText(/2× Hyperspace/).length).toBeGreaterThan(0);
     expect(within(dialog).getAllByText(/1× Normal/).length).toBeGreaterThan(0);
+  });
+
+  it('flags a built deck holding copies that are not in the inventory', async () => {
+    const user = userEvent.setup();
+    await own(1, 1);
+    await own(19, 1);
+    await renderDecks();
+    await pasteAndSave(user);
+    const [first] = (await readDeckLibrary()).customDecks;
+    const build = (pulledCards: unknown[]) =>
+      db.deckLibrary.put({
+        id: 'library',
+        updatedAt: 0,
+        json: JSON.stringify({
+          preconOwnership: {},
+          customDecks: [{ ...first, constructed: true, pulledCards }],
+        }),
+      });
+
+    // Three Death Troopers recorded as Normal placeholders, none in the inventory.
+    await build([{ setKey: 'SOR', baseNumber: 33, count: 3, variants: { normal: 3 } }]);
+    await waitFor(() => expect(deckItem()).toHaveAttribute('data-status', 'partial'), {
+      timeout: UI_SETTLES,
+    });
+    const flag = await within(deckItem()).findByText(
+      /3 not in inventory/,
+      {},
+      { timeout: UI_SETTLES },
+    );
+    expect(flag.closest('a')).toHaveAttribute('href', '/intake');
+
+    // Once they are owned, the flag goes.
+    await own(33, 3);
+    await waitFor(() => expect(within(deckItem()).queryByText(/not in inventory/)).toBeNull(), {
+      timeout: UI_SETTLES,
+    });
   });
 
   it('takes a card from another built deck, leaving that one flagged', async () => {
