@@ -9,6 +9,9 @@ WORKDIR /build/app
 COPY app/package*.json ./
 RUN npm ci
 COPY app/ ./
+# Shown in the app's footer: the release tag, or main-<commit> for beta. See docker-publish.yml.
+ARG APP_VERSION=
+ENV VITE_APP_VERSION=$APP_VERSION
 # Type-checks (app and tests), then bundles to dist/.
 RUN npm run build
 

@@ -168,3 +168,15 @@
   vertical-align: middle;
   box-shadow: 0 0 10px rgb(255 179 0 / 0.55);
 }
+
+/* Which build this is, for saying what you're running. */
+.footer {
+  padding: var(--space-3) var(--gutter, var(--space-4));
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+
+.footer a {
+  color: inherit;
+}
