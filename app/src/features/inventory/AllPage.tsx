@@ -337,13 +337,13 @@ function AllRowView({
       )}
       {columns.includes('aspects') && (
         <td>
-          <AspectIcons aspects={row.aspects} />
+          <AspectIcons aspects={row.aspects} className={styles.aspects} />
           <span className="visually-hidden">{row.aspects.join(', ')}</span>
         </td>
       )}
       {columns.includes('rarity') && (
         <td>
-          <RarityBadge rarity={row.rarity} title={row.rarity}>
+          <RarityBadge rarity={row.rarity} title={row.rarity} className={styles.rarity}>
             <span className="visually-hidden">{row.rarity}</span>
           </RarityBadge>
         </td>
