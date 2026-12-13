@@ -192,9 +192,16 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                     if (group.source === SYNCED) {
                       return (
                         <>
+                          <span
+                            className={styles.synced}
+                            role="img"
+                            aria-label="From another device"
+                            title="From another device"
+                          >
+                            ↻
+                          </span>
                           <span className={styles.source}>{summary || fallback}</span>
                           <span className={styles.when}>{when(group.at)}</span>
-                          <span className={styles.badge}>From another device</span>
                         </>
                       );
                     }

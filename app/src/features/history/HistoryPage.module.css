@@ -68,12 +68,10 @@
   font-size: var(--font-size-sm);
 }
 
-.badge {
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
+.synced {
   color: var(--color-text-subtle);
-  font-size: var(--font-size-xs, 0.7rem);
-  padding: 0 0.5em;
+  font-size: 1.1em;
+  line-height: 1;
 }
 
 .entries {
