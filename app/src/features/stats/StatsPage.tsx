@@ -22,6 +22,7 @@ import { formatUsd } from '~/ui/format';
 import { Loader } from '~/ui/Loader';
 import { SetBadge } from '~/ui/SetBadge';
 
+import { CollapsibleSection } from './CollapsibleSection';
 import { DisplayCase } from './DisplayCase';
 import {
   collectionHighlights,
@@ -168,10 +169,7 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
         </section>
       )}
 
-      <section className={styles.section} aria-labelledby="stats-sets">
-        <h2 id="stats-sets" className={styles.heading}>
-          Playsets by set
-        </h2>
+      <CollapsibleSection id="sets" title="Playsets by set" className={styles.section}>
         <ul className={styles.setList}>
           {completions.map((completion) => {
             const set = sets.get(completion.setKey)!;
@@ -209,12 +207,9 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
             );
           })}
         </ul>
-      </section>
+      </CollapsibleSection>
 
-      <section className={styles.section} aria-labelledby="stats-printings">
-        <h2 id="stats-printings" className={styles.heading}>
-          Printings
-        </h2>
+      <CollapsibleSection id="printings" title="Printings" className={styles.section}>
         {breakdown.length === 0 ? (
           <p className={styles.note}>No cards yet.</p>
         ) : (
@@ -236,14 +231,14 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
             ))}
           </ul>
         )}
-      </section>
+      </CollapsibleSection>
 
       {packSet && (
-        <section className={styles.section} aria-labelledby="stats-packs">
-          <div className={styles.packHead}>
-            <h2 id="stats-packs" className={styles.heading}>
-              Packs
-            </h2>
+        <CollapsibleSection
+          id="packs"
+          title="Packs"
+          className={styles.section}
+          actions={
             <label>
               <span className="visually-hidden">Set</span>
               <select
@@ -258,9 +253,10 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
                 ))}
               </select>
             </label>
-          </div>
+          }
+        >
           <PackStats set={packSet} owned={ownership.get(packSet.setKey) ?? new Map()} />
-        </section>
+        </CollapsibleSection>
       )}
     </div>
   );
