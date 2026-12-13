@@ -64,6 +64,22 @@ function describe(
 }
 
 /** Changes made by another device arriving through sync belong to that device's history. */
+/** Two arrows chasing each other: "this came from another device". */
+function SyncIcon() {
+  return (
+    <svg
+      className={styles.synced}
+      viewBox="0 0 24 24"
+      role="img"
+      aria-label="From another device"
+      fill="currentColor"
+    >
+      <title>From another device</title>
+      <path d="M6.876 15.124C7.93 16.849 9.831 18 12 18c2.612 0 4.835-1.67 5.659-4h2.089c-.888 3.45-4.02 6-7.748 6-2.72 0-5.123-1.357-6.568-3.432L3 19v-6h6l-2.124 2.124Zm10.249-6.248C16.07 7.151 14.17 6 12 6 9.387 6 7.164 7.67 6.34 10H4.25C5.138 6.55 8.271 4 12 4c2.72 0 5.123 1.357 6.569 3.431L21 5v6h-6l2.125-2.125Z" />
+    </svg>
+  );
+}
+
 const SYNCED = 'Sync from another device';
 const NOT_UNDOABLE = new Set(['Sync from another device', 'First sync']);
 
@@ -192,14 +208,7 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                     if (group.source === SYNCED) {
                       return (
                         <>
-                          <span
-                            className={styles.synced}
-                            role="img"
-                            aria-label="From another device"
-                            title="From another device"
-                          >
-                            ↻
-                          </span>
+                          <SyncIcon />
                           <span className={styles.source}>{summary || fallback}</span>
                           <span className={styles.when}>{when(group.at)}</span>
                         </>

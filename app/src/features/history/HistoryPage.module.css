@@ -70,8 +70,10 @@
 
 .synced {
   color: var(--color-text-subtle);
-  font-size: 1.1em;
-  line-height: 1;
+  align-self: center;
+  flex: none;
+  height: 1.3em;
+  width: 1.3em;
 }
 
 .entries {
