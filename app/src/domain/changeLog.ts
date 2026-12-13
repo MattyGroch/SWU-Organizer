@@ -290,6 +290,28 @@ export function groupEntries(entries: readonly ChangeEntry[]): ChangeGroup[] {
   return [...groups.values()].sort((x, y) => y.at - x.at);
 }
 
+/**
+ * Changes arriving from another device land in several small batches, one per sync. Joins
+ * neighbouring batches (newest first, within `gapMs`) into one group so an action there
+ * reads as one line. Display only: nothing stored changes.
+ */
+export function mergeSyncGroups(
+  groups: readonly ChangeGroup[],
+  source = 'Sync from another device',
+  gapMs = 120_000,
+): ChangeGroup[] {
+  const out: ChangeGroup[] = [];
+  for (const group of groups) {
+    const last = out[out.length - 1];
+    if (last && last.source === source && group.source === source && last.at - group.at <= gapMs) {
+      last.entries = [...group.entries, ...last.entries].sort((x, y) => x.at - y.at);
+      continue;
+    }
+    out.push({ ...group });
+  }
+  return out;
+}
+
 const DAY = 86_400_000;
 
 /** Which entries to delete: older than `days`, then the oldest beyond `cap`. */

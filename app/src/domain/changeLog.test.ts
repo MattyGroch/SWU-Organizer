@@ -6,6 +6,7 @@ import {
   diffLibraries,
   entriesToPrune,
   groupEntries,
+  mergeSyncGroups,
   ownedLines,
   ownedSnap,
   sameOwned,
@@ -190,5 +191,24 @@ describe('summarizeGroup', () => {
       '1 deck built from the binder, 1 deck taken apart, 1 deck edited',
     );
     expect(summarizeGroup([])).toBe('');
+  });
+});
+
+describe('mergeSyncGroups', () => {
+  const g = (groupId: string, at: number, source = 'Sync from another device') =>
+    ({ groupId, source, at, entries: [{ id: groupId, at }] }) as never;
+
+  it('joins sync batches seconds apart, but not other causes or far-apart syncs', () => {
+    const merged = mergeSyncGroups([
+      g('a', 1_000_000),
+      g('b', 990_000),
+      g('c', 980_000, 'Intake'),
+      g('d', 100_000),
+    ]);
+    expect(merged.map((m) => [m.groupId, m.entries.length])).toEqual([
+      ['a', 2],
+      ['c', 1],
+      ['d', 1],
+    ]);
   });
 });

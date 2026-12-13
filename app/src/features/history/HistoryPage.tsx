@@ -8,6 +8,7 @@ import {
   deckLines,
   changeKind,
   groupEntries,
+  mergeSyncGroups,
   ownedLines,
   summarizeGroup,
   type ChangeEntry,
@@ -63,6 +64,7 @@ function describe(
 }
 
 /** Changes made by another device arriving through sync belong to that device's history. */
+const SYNCED = 'Sync from another device';
 const NOT_UNDOABLE = new Set(['Sync from another device', 'First sync']);
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -132,7 +134,7 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
         (!area || e.area === area) &&
         (!needle || describe(e, sets).what.toLowerCase().includes(needle)),
     );
-    return groupEntries(kept);
+    return mergeSyncGroups(groupEntries(kept));
   }, [entries, text, source, area, range, sets]);
 
   return (
@@ -182,12 +184,28 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
             <li key={group.groupId} className={styles.group}>
               <details>
                 <summary className={styles.summary}>
-                  <span className={styles.source}>{group.source}</span>
-                  <span className={styles.when}>{when(group.at)}</span>
-                  <span className={styles.count}>
-                    {summarizeGroup(group.entries) ||
-                      `${group.entries.length} ${group.entries.length === 1 ? 'change' : 'changes'}`}
-                  </span>
+                  {(() => {
+                    const summary = summarizeGroup(group.entries);
+                    const n = group.entries.length;
+                    const fallback = `${n} ${n === 1 ? 'change' : 'changes'}`;
+                    // Another device's action: say what it did, and tag where it came from.
+                    if (group.source === SYNCED) {
+                      return (
+                        <>
+                          <span className={styles.source}>{summary || fallback}</span>
+                          <span className={styles.when}>{when(group.at)}</span>
+                          <span className={styles.badge}>From another device</span>
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        <span className={styles.source}>{group.source}</span>
+                        <span className={styles.when}>{when(group.at)}</span>
+                        <span className={styles.count}>{summary || fallback}</span>
+                      </>
+                    );
+                  })()}
                 </summary>
                 {!NOT_UNDOABLE.has(group.source) && group.entries.some((e) => !e.undone) && (
                   <div className={styles.groupActions}>
