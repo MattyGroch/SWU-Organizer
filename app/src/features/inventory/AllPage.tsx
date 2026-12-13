@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
+import { useNarrow } from '~/ui/useNarrow';
+
 import type { LoadedSet, SetManifestEntry } from '~/domain/catalog';
 import { useSharedCollection } from '~/data/shared';
 import type { SetKey } from '~/domain/types';
@@ -14,10 +16,15 @@ import {
   buildAllRows,
   filterAllRows,
   placeLabel,
+  sortAllRows,
   type AllRow,
   type Place,
   type PlaceKind,
+  type Sort,
+  type SortKey,
 } from './allRows';
+import { AllColumns } from './allColumns';
+import { readColumns, writeColumns, type DetailColumn } from './columnPrefs';
 import { InventorySubnav } from './InventoryNav';
 import { InventoryLink } from './inventoryLinks';
 
@@ -46,13 +53,19 @@ export function AllPage({ entries, sets }: Props) {
   const [query, setQuery] = useState('');
   const [hiddenSets, setHiddenSets] = useState<SetKey[]>([]);
   const [places, setPlaces] = useState<PlaceKind[]>([]);
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [columns, setColumns] = useState<DetailColumn[]>(readColumns);
+  const narrow = useNarrow();
 
   const setOrder = useMemo(() => entries.map((e) => e.key), [entries]);
   const all = useMemo(
     () => (owned ? buildAllRows(owned, library, sets, setOrder) : []),
     [owned, library, sets, setOrder],
   );
-  const rows = filterAllRows(all, { query, hiddenSets, places });
+  const rows = useMemo(
+    () => sortAllRows(filterAllRows(all, { query, hiddenSets, places }), sort, setOrder),
+    [all, query, hiddenSets, places, sort, setOrder],
+  );
   const copies = rows.reduce((sum, row) => sum + row.count, 0);
   const setsOwned = entries.filter((entry) => all.some((row) => row.setKey === entry.key));
   const filtering = query !== '' || hiddenSets.length > 0 || places.length > 0;
@@ -65,6 +78,49 @@ export function AllPage({ entries, sets }: Props) {
     setHiddenSets((current) =>
       current.includes(key) ? current.filter((k) => k !== key) : [...current, key],
     );
+
+  /** Ascending, then descending, then back to catalog order. */
+  const sortBy = (key: SortKey) =>
+    setSort((current) =>
+      current?.key !== key
+        ? { key, dir: 'asc' }
+        : current.dir === 'asc'
+          ? { key, dir: 'desc' }
+          : null,
+    );
+  const toggleColumn = (column: DetailColumn) => {
+    const next = columns.includes(column)
+      ? columns.filter((c) => c !== column)
+      : [...columns, column];
+    setColumns(next);
+    writeColumns(next);
+  };
+  const header = (key: SortKey, label: string, className?: string) => (
+    <th
+      scope="col"
+      className={className}
+      aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+    >
+      <button type="button" className={styles.sortButton} onClick={() => sortBy(key)}>
+        {label}
+        <span className={styles.arrow} aria-hidden="true">
+          {sort?.key === key ? (sort.dir === 'asc' ? '▲' : '▼') : ''}
+        </span>
+      </button>
+    </th>
+  );
+
+  if (narrow) {
+    return (
+      <div className={styles.page}>
+        <InventorySubnav current="all" />
+        <p className={styles.empty}>
+          The Everything table is for a bigger screen. On a phone, use the Binder, List or Bulk
+          tabs, or open this page on a computer.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -90,6 +146,7 @@ export function AllPage({ entries, sets }: Props) {
             </FilterChip>
           ))}
         </FilterGroup>
+        <AllColumns selected={columns} onToggle={toggleColumn} />
         {setsOwned.length > 1 && (
           <FilterGroup label="Sets">
             {setsOwned.map((entry) => (
@@ -126,17 +183,19 @@ export function AllPage({ entries, sets }: Props) {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th scope="col">Card</th>
-                  <th scope="col">Printing</th>
-                  <th scope="col" className={styles.num}>
-                    Copies
-                  </th>
-                  <th scope="col">Where</th>
+                  {header('card', 'Card')}
+                  {header('printing', 'Printing')}
+                  {columns.includes('type') && header('type', 'Type')}
+                  {columns.includes('cost') && header('cost', 'Cost', styles.num)}
+                  {columns.includes('aspects') && header('aspects', 'Aspects')}
+                  {columns.includes('rarity') && header('rarity', 'Rarity')}
+                  {header('copies', 'Copies', styles.num)}
+                  {header('where', 'Where')}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <AllRowView key={row.id} row={row} shared={shared} />
+                  <AllRowView key={row.id} row={row} shared={shared} columns={columns} />
                 ))}
               </tbody>
             </table>
@@ -147,7 +206,15 @@ export function AllPage({ entries, sets }: Props) {
   );
 }
 
-function AllRowView({ row, shared }: { row: AllRow; shared: boolean }) {
+function AllRowView({
+  row,
+  shared,
+  columns,
+}: {
+  row: AllRow;
+  shared: boolean;
+  columns: readonly DetailColumn[];
+}) {
   return (
     <tr>
       <th scope="row" className={styles.card}>
@@ -165,6 +232,10 @@ function AllRowView({ row, shared }: { row: AllRow; shared: boolean }) {
           </span>
         )}
       </td>
+      {columns.includes('type') && <td>{row.type ?? ''}</td>}
+      {columns.includes('cost') && <td className={styles.num}>{row.cost ?? ''}</td>}
+      {columns.includes('aspects') && <td>{row.aspects.join(', ')}</td>}
+      {columns.includes('rarity') && <td>{row.rarity ?? ''}</td>}
       <td className={styles.num}>{row.count}</td>
       <td>
         <ul className={styles.places}>

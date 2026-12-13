@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
 import type { DeckLibrary, SavedDeck } from '~/domain/decks';
 
-import { buildAllRows, filterAllRows, placeLabel } from './allRows';
+import { buildAllRows, filterAllRows, placeLabel, sortAllRows } from './allRows';
 
 const lof = toLoadedSet(
   parseSetCatalog({
@@ -15,7 +15,9 @@ const lof = toLoadedSet(
         name: 'Darth Sidious',
         subtitle: 'The Phantom Menace',
         type: 'Unit',
-        aspects: [],
+        cost: 5,
+        rarity: 'Legendary',
+        aspects: ['Villainy', 'Command'],
         printings: [
           { num: '039', variant: 'normal' },
           { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
@@ -24,8 +26,9 @@ const lof = toLoadedSet(
       {
         base: 5,
         name: 'Early Card',
-        type: 'Unit',
-        aspects: [],
+        type: 'Event',
+        rarity: 'Common',
+        aspects: ['Heroism'],
         printings: [{ num: '005', variant: 'normal' }],
       },
     ],
@@ -183,5 +186,36 @@ describe('filterAllRows', () => {
 
   it('leaves out hidden sets', () => {
     expect(filterAllRows(rows, { ...base, hiddenSets: ['LOF'] })).toEqual([]);
+  });
+});
+
+describe('sortAllRows', () => {
+  const rows = buildAllRows(
+    [
+      { setKey: 'LOF', base: 39, num: '039', variant: 'normal', count: 1 },
+      { setKey: 'LOF', base: 5, num: '005', variant: 'normal', count: 3, bulk: 3 },
+    ],
+    { customDecks: [] } as unknown as DeckLibrary,
+    sets,
+    order,
+  );
+  const names = (sort: Parameters<typeof sortAllRows>[1]) =>
+    sortAllRows(rows, sort, order).map((r) => r.name);
+
+  it('keeps catalog order with no sort', () => {
+    expect(names(null)).toEqual(['Early Card', 'Darth Sidious']);
+  });
+
+  it('sorts either way, by text, number and rank', () => {
+    expect(names({ key: 'card', dir: 'asc' })).toEqual(['Darth Sidious', 'Early Card']);
+    expect(names({ key: 'copies', dir: 'desc' })).toEqual(['Early Card', 'Darth Sidious']);
+    expect(names({ key: 'cost', dir: 'asc' })).toEqual(['Darth Sidious', 'Early Card']);
+    expect(names({ key: 'rarity', dir: 'desc' })).toEqual(['Darth Sidious', 'Early Card']);
+    expect(names({ key: 'where', dir: 'asc' })).toEqual(['Darth Sidious', 'Early Card']);
+  });
+
+  it('puts a missing value last whichever way it runs', () => {
+    // Early Card has no cost.
+    expect(names({ key: 'cost', dir: 'desc' })).toEqual(['Darth Sidious', 'Early Card']);
   });
 });
