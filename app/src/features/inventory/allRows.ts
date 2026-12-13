@@ -29,6 +29,11 @@ export type AllRow = {
   count: number;
   places: Place[];
   keepOut: boolean;
+  /** From the catalog: absent when the card isn't in it. */
+  type?: string;
+  cost?: number;
+  aspects: string[];
+  rarity?: string;
 };
 
 type Source = Pick<
@@ -142,8 +147,86 @@ export function buildAllRows(
       count: row.count,
       places,
       keepOut: Boolean(row.keepOut),
+      ...(card?.type && { type: card.type }),
+      ...(card?.cost !== undefined && { cost: card.cost }),
+      aspects: card?.aspects ?? [],
+      ...(card?.rarity && { rarity: card.rarity }),
     };
   });
+}
+
+export type SortKey =
+  | 'card'
+  | 'set'
+  | 'number'
+  | 'printing'
+  | 'copies'
+  | 'where'
+  | 'type'
+  | 'cost'
+  | 'aspects'
+  | 'rarity';
+
+export type Sort = { key: SortKey; dir: 'asc' | 'desc' };
+
+const RARITIES = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Special'];
+
+/** Where a row's copies mostly are, for sorting: the binder first, then bulk, decks, unhoused. */
+const PLACE_RANK: Record<PlaceKind, number> = { binder: 0, bulk: 1, deck: 2, unhoused: 3 };
+
+/**
+ * The rows in the order asked for. Ties keep the order they came in (catalog order), and a
+ * missing value (a card with no cost, say) always sorts last, whichever way it runs.
+ */
+export function sortAllRows(
+  rows: readonly AllRow[],
+  sort: Sort | null,
+  setOrder: readonly SetKey[],
+): AllRow[] {
+  if (!sort) return [...rows];
+  const sign = sort.dir === 'asc' ? 1 : -1;
+  const text = (v: string | undefined) => v?.toLowerCase();
+  const setRank = (key: SetKey) => {
+    const i = setOrder.indexOf(key);
+    return i === -1 ? setOrder.length : i;
+  };
+  const value = (row: AllRow): string | number | undefined => {
+    switch (sort.key) {
+      case 'card':
+        return text(row.name);
+      case 'set':
+        return setRank(row.setKey);
+      case 'number':
+        return row.base;
+      case 'printing':
+        return variantOrder(row.variant);
+      case 'copies':
+        return row.count;
+      case 'where':
+        return Math.min(...row.places.map((p) => PLACE_RANK[p.kind]));
+      case 'type':
+        return text(row.type);
+      case 'cost':
+        return row.cost;
+      case 'aspects':
+        return row.aspects.length ? row.aspects.join(' ').toLowerCase() : undefined;
+      case 'rarity': {
+        const i = row.rarity ? RARITIES.indexOf(row.rarity) : -1;
+        return i === -1 ? undefined : i;
+      }
+    }
+  };
+  return rows
+    .map((row, index) => ({ row, index, v: value(row) }))
+    .sort((a, b) => {
+      if (a.v === undefined || b.v === undefined) {
+        return a.v === b.v ? a.index - b.index : a.v === undefined ? 1 : -1;
+      }
+      const order =
+        typeof a.v === 'string' ? a.v.localeCompare(b.v as string) : a.v - (b.v as number);
+      return sign * order || a.index - b.index;
+    })
+    .map((x) => x.row);
 }
 
 export type AllFilter = {

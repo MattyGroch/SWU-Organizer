@@ -73,7 +73,7 @@ export function InventoryNav({
       </InventoryLink>
       <InventoryLink
         target={{ place: 'all' }}
-        className={styles.tab}
+        className={`${styles.tab} ${styles.desktopOnly}`}
         aria-current={current === 'all' ? 'page' : undefined}
       >
         Everything

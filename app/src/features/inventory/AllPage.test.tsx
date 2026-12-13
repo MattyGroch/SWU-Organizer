@@ -25,7 +25,9 @@ const lof = toLoadedSet(
         name: 'Darth Sidious',
         subtitle: 'The Phantom Menace',
         type: 'Unit',
-        aspects: [],
+        cost: 5,
+        rarity: 'Legendary',
+        aspects: ['Villainy', 'Command'],
         printings: [
           { num: '039', variant: 'normal' },
           { num: 'P25-95', variant: 'promo', aliases: ['G25-2'] },
@@ -34,8 +36,9 @@ const lof = toLoadedSet(
       {
         base: 5,
         name: 'Early Card',
-        type: 'Unit',
-        aspects: [],
+        type: 'Event',
+        rarity: 'Common',
+        aspects: ['Heroism'],
         printings: [{ num: '005', variant: 'normal' }],
       },
     ],
@@ -117,6 +120,37 @@ describe('Everything page', () => {
     await waitFor(() => expect(screen.queryByText('Early Card')).not.toBeInTheDocument());
     expect(screen.getByText('Darth Sidious')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('match');
+  });
+
+  it('shows the card details, sorts by a clicked header, and hides a column', async () => {
+    await db.owned.bulkPut([owned('039', 39, 'normal', 3), owned('005', 5, 'normal', 1)]);
+    renderAll();
+    const table = await screen.findByRole('table');
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => within(r).getAllByRole('rowheader')[0]!.textContent?.slice(0, 5));
+    expect(within(table).getByText('Villainy, Command')).toBeInTheDocument();
+    expect(within(table).getByText('Legendary')).toBeInTheDocument();
+    expect(names()).toEqual(['Early', 'Darth']);
+
+    await userEvent.click(within(table).getByRole('button', { name: /^Copies/ }));
+    expect(names()).toEqual(['Early', 'Darth']);
+    await userEvent.click(within(table).getByRole('button', { name: /^Copies/ }));
+    expect(names()).toEqual(['Darth', 'Early']);
+    expect(within(table).getByRole('columnheader', { name: /Copies/ })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
+    // A third click goes back to catalog order.
+    await userEvent.click(within(table).getByRole('button', { name: /^Copies/ }));
+    expect(names()).toEqual(['Early', 'Darth']);
+
+    await userEvent.click(screen.getByText('Columns'));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Rarity' }));
+    expect(within(table).queryByText('Legendary')).not.toBeInTheDocument();
+    expect(localStorage.getItem('all:columns')).not.toContain('rarity');
   });
 
   it('says so when nothing is owned', async () => {
