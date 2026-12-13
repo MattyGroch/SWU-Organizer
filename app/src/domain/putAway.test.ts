@@ -4,6 +4,7 @@ import { binderLayout, pageToSpread } from './binder';
 import type { VariantSlug } from './catalog';
 import {
   nextInHand,
+  SKIP_MIN_RUN,
   pileCell,
   pileName,
   planPutAway,
@@ -56,6 +57,15 @@ function play(stack: StackCardInput[], steps: PutAwayStep[]) {
       const scooped = piles.flatMap((pile) => [...(pile ?? [])].reverse());
       hand = [...scooped, ...hand];
       piles = [];
+      continue;
+    }
+    if (step.kind === 'skip') {
+      // The run is the top of the hand, and the card to stop at is the one right after it.
+      expect(hand.slice(0, step.cards.length).map((c) => c.id)).toEqual(
+        step.cards.map((c) => c.id),
+      );
+      expect(hand[step.cards.length]?.id).toBe(step.before?.id);
+      (piles[step.pile] ??= []).push(...hand.splice(0, step.cards.length));
       continue;
     }
     if (step.kind === 'bulk') {
@@ -404,6 +414,10 @@ describe('planPutAway, pulling cards partway through', () => {
         hand = [];
         return;
       }
+      if (step.kind === 'skip') {
+        (piles[step.pile] ??= []).push(...hand.splice(0, step.cards.length));
+        return;
+      }
       expect(hand[0]?.id).toBe(step.card.id);
       const top = hand.shift()!;
       if (step.kind === 'deal') (piles[step.pile] ??= []).push(top);
@@ -507,6 +521,108 @@ describe('planPutAway, pulling cards partway through', () => {
       pulls: [{ id: cards[1]!.id, at: 4 }],
     });
     expect(steps.some((s) => s.kind === 'bulk')).toBe(false);
+  });
+});
+
+describe('planPutAway, skipping runs of bulk', () => {
+  const options = { setOrder: SET_ORDER, sorters: 1 };
+
+  it('deals a long run of bulk as one step, stopping at the next card', () => {
+    const stack = [
+      card('SOR', 30),
+      ...Array.from({ length: 8 }, (_, i) => card('SOR', 40 + i, 'bulk')),
+      card('SOR', 2),
+    ];
+    const steps = planPutAway(stack, options);
+    expect(steps.map((s) => s.kind)).toEqual([
+      'deal',
+      'skip',
+      'deal',
+      'scoop',
+      'file',
+      'file',
+      'bulk',
+    ]);
+    const skip = steps[1];
+    expect(skip?.kind === 'skip' && skip.cards).toHaveLength(8);
+    expect(skip?.kind === 'skip' && skip.before?.id).toBe(stack[9]!.id);
+    const { filed, aside } = play(stack, steps);
+    expectNoFlipping(filed);
+    expect(filed).toHaveLength(2);
+    expect(aside).toHaveLength(8);
+  });
+
+  it('still names every skipped card on the bulk list', () => {
+    const stack = [
+      card('SOR', 2),
+      ...Array.from({ length: 6 }, (_, i) => card('SOR', 40 + i, 'bulk')),
+    ];
+    const steps = planPutAway(stack, options);
+    const bulk = steps.at(-1);
+    expect(bulk?.kind === 'bulk' && bulk.cards.map((l) => l.card.id)).toEqual(
+      stack
+        .slice(1)
+        .reverse()
+        .map((c) => c.id),
+    );
+  });
+
+  it('ends a run at the bottom of the stack with nothing to stop at', () => {
+    const stack = [
+      card('SOR', 2),
+      ...Array.from({ length: 6 }, (_, i) => card('SOR', 40 + i, 'bulk')),
+    ];
+    const steps = planPutAway(stack, options);
+    const skip = steps.find((s) => s.kind === 'skip');
+    expect(skip?.kind === 'skip' && skip.before).toBeUndefined();
+    play(stack, steps);
+  });
+
+  it('deals a short run card by card', () => {
+    const stack = [
+      card('SOR', 30),
+      ...Array.from({ length: SKIP_MIN_RUN - 1 }, (_, i) => card('SOR', 40 + i, 'bulk')),
+      card('SOR', 2),
+    ];
+    const steps = planPutAway(stack, options);
+    expect(steps.some((s) => s.kind === 'skip')).toBe(false);
+    play(stack, steps);
+  });
+
+  it('counts hidden sets and swapped-out copies as part of a run', () => {
+    const weak = card('SOR', 30);
+    const better: StackCardInput = {
+      ...card('SOR', 30),
+      variant: 'hyperspace' as VariantSlug,
+      swapOut: { num: weak.num, variant: 'normal' as VariantSlug },
+    };
+    const hiddenOnes = Array.from({ length: 5 }, (_, i) => card('TWI', 1 + i));
+    const stack = [better, ...hiddenOnes, weak];
+    const steps = planPutAway(stack, { ...options, hiddenSets: new Set<SetKey>(['TWI']) });
+    expect(steps.filter((s) => s.kind === 'skip')).toHaveLength(1);
+    play(stack, steps);
+  });
+
+  it('drops a skipped card that is corrected from its run, and keeps the plan matching', () => {
+    const stack = [
+      card('SOR', 2),
+      ...Array.from({ length: 6 }, (_, i) => card('SOR', 40 + i, 'bulk')),
+      card('SOR', 30),
+    ];
+    const steps = planPutAway(stack, { ...options, pulls: [{ id: stack[3]!.id, at: 0 }] });
+    const skip = steps.find((s) => s.kind === 'skip');
+    expect(skip?.kind === 'skip' && skip.cards).toHaveLength(5);
+  });
+
+  it('does not offer a skipped card as the next one to check', () => {
+    const stack = [
+      card('SOR', 30),
+      ...Array.from({ length: 6 }, (_, i) => card('SOR', 40 + i, 'bulk')),
+      card('SOR', 2),
+    ];
+    const steps = planPutAway(stack, options);
+    expect(nextInHand(steps, 0)).toBeUndefined();
+    expect(nextInHand(steps, 1)).toBeUndefined();
   });
 });
 

@@ -60,7 +60,22 @@ export type PutAwayStep =
       fromSide?: true;
     }
   /** Always the last step: every card left over, top of the stack in hand first. */
-  | { kind: 'bulk'; cards: LeftoverCard[] };
+  | { kind: 'bulk'; cards: LeftoverCard[] }
+  /**
+   * A run of set-aside cards on top of the stack, dealt onto the set-aside pile in one go:
+   * the order of bulk doesn't matter, so there is no need to read each card. `before` is
+   * the card that comes next in hand, to find where the run ends.
+   */
+  | {
+      kind: 'skip';
+      cards: StackCardInput[];
+      pile: number;
+      piles: number;
+      before?: StackCardInput;
+    };
+
+/** This many set-aside cards in a row are dealt as one step. */
+export const SKIP_MIN_RUN = 5;
 
 export type LeftoverCard = {
   card: StackCardInput;
@@ -145,7 +160,14 @@ export function planPutAway(
   for (const { id, at, now } of pulls) {
     const filing = steps[at];
     const inPlace = now && filing?.kind === 'file' && filing.card.id === id;
-    steps = steps.filter((s, i) => i < at || !('card' in s) || s.card.id !== id);
+    steps = steps
+      .map((s, i) =>
+        i >= at && s.kind === 'skip' ? { ...s, cards: s.cards.filter((c) => c.id !== id) } : s,
+      )
+      .filter(
+        (s, i) =>
+          i < at || (s.kind === 'skip' ? s.cards.length > 0 : !('card' in s) || s.card.id !== id),
+      );
     const fixed = inPlace ? side.find((p) => p.card.id === id) : undefined;
     if (fixed && !fixed.aside) {
       steps.splice(at, 0, fileStep(fixed.card));
@@ -268,7 +290,24 @@ function work(cards: Placed[], cells: number, steps: PutAwayStep[]): void {
   const piles = groups.length + (asides.length ? 1 : 0);
 
   const dealt: Placed[][] = Array.from({ length: piles }, () => []);
-  for (const p of cards) {
+  for (let i = 0; i < cards.length; i++) {
+    const p = cards[i]!;
+    // A long run of set-aside cards goes to its pile as one step: no need to look at each.
+    let end = i;
+    while (p.aside && cards[end + 1]?.aside) end++;
+    if (end - i + 1 >= SKIP_MIN_RUN) {
+      const run = cards.slice(i, end + 1);
+      dealt[asidePile]!.push(...run);
+      steps.push({
+        kind: 'skip',
+        cards: run.map((r) => r.card),
+        pile: asidePile,
+        piles,
+        ...(cards[end + 1] ? { before: cards[end + 1]!.card } : {}),
+      });
+      i = end;
+      continue;
+    }
     const pile = p.aside ? asidePile : pileOf.get(spreadKey(p))!;
     dealt[pile]!.push(p);
     steps.push({ kind: 'deal', card: p.card, pile, piles, aside: Boolean(p.aside) });
@@ -383,10 +422,12 @@ export function nextInHand(
   index: number,
 ): StackCardInput | undefined {
   const step = steps[index];
-  if (!step || step.kind === 'scoop' || step.kind === 'bulk') return undefined;
+  if (!step || step.kind === 'scoop' || step.kind === 'bulk' || step.kind === 'skip') {
+    return undefined;
+  }
   if (step.kind === 'file' && step.fromSide) return undefined;
   const next = steps[index + 1];
-  if (!next || next.kind === 'scoop') return undefined;
+  if (!next || next.kind === 'scoop' || next.kind === 'skip') return undefined;
   if (next.kind === 'bulk') return next.cards.find((l) => !l.fromSide)?.card;
   return next.kind === 'file' && next.fromSide ? undefined : next.card;
 }

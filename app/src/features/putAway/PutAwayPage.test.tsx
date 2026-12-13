@@ -196,6 +196,27 @@ describe('PutAwayPage', () => {
     expect((await db.owned.toArray()).reduce((sum, r) => sum + r.count, 0)).toBe(3);
   });
 
+  it('moves a long run of bulk in one step', async () => {
+    await writeMeta(db, 'putAway:pace', '0');
+    const cards = [card(80), ...Array.from({ length: 12 }, () => card(59, 'bulk')), card(1)];
+    for (const c of cards) {
+      await logScan(c);
+      await queueScan(c);
+    }
+    renderPage((await db.stacks.toArray())[0]!.id);
+    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    await waitFor(
+      () => expect(spoken.at(-1)).toBe('The remaining 12 cards are to be deposited into bulk.'),
+      {
+        timeout: 4000,
+      },
+    );
+    // Krennic, the run (to the scout), the scout, a scoop, two filings, the bulk list.
+    expect(spoken[0]).toBe('Pile 1. Krennic');
+    expect(spoken[1]).toMatch(/^Put the next 12 cards on Pile \d, up to the card shown\./);
+    expect(spoken.filter((t) => /2-1B Surgical Droid/.test(t))).toEqual([]);
+  });
+
   it('leaves the scans in Intake to review first, if you’d rather', async () => {
     await writeMeta(db, 'putAway:pace', '0');
     renderPage(await scanStack());
