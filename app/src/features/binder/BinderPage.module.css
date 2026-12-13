@@ -168,11 +168,6 @@
     box-shadow: 0 -8px 16px rgb(0 0 0 / 0.35);
   }
 
-  /* Nothing selected: no empty placeholder taking up the bottom of the screen. */
-  .panelSlot[data-active='false'] {
-    display: none;
-  }
-
   .toolbar {
     gap: var(--space-2);
     /* The same space under the sub-nav as between the toolbar's own rows. */
