@@ -7,6 +7,7 @@ import type { LoadedSet, SetManifestEntry } from '~/domain/catalog';
 import { useSharedCollection } from '~/data/shared';
 import type { SetKey } from '~/domain/types';
 import { EMPTY_FILTERS, hasActiveFilters, type Filters } from '~/features/binder/cardRows';
+import { AspectIcons } from '~/features/binder/AspectIcons';
 import { RarityBadge } from '~/features/binder/RarityBadge';
 import { CostBadge } from '~/features/decks/CostBadge';
 import { FilterBar, FilterChip, FilterGroup } from '~/features/binder/FilterBar';
@@ -334,7 +335,12 @@ function AllRowView({
           <CostBadge cost={row.cost} />
         </td>
       )}
-      {columns.includes('aspects') && <td>{row.aspects.join(', ')}</td>}
+      {columns.includes('aspects') && (
+        <td>
+          <AspectIcons aspects={row.aspects} />
+          <span className="visually-hidden">{row.aspects.join(', ')}</span>
+        </td>
+      )}
       {columns.includes('rarity') && (
         <td>
           <RarityBadge rarity={row.rarity} title={row.rarity}>
