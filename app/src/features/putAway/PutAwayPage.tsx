@@ -132,7 +132,6 @@ function Setup({
   const sorters = saved ?? 1;
   const toAdd = cards.filter((c) => c.fate !== 'unsure').length;
   const aside = cards.filter((c) => c.fate !== 'binder').length;
-
   return (
     <div className={styles.page}>
       <h1 className={styles.title}>Put away {cards.length} cards</h1>
@@ -620,6 +619,8 @@ function StepView({
     );
   }
 
+  if (step.kind === 'skip') return <Skip step={step} sorters={sorters} sets={sets} />;
+
   if (step.kind === 'bulk') return <Leftovers cards={step.cards} sets={sets} onFix={onFix} />;
 
   const { card } = step;
@@ -802,6 +803,60 @@ function Leftovers({
   );
 }
 
+/**
+ * A run of bulk cards on top of the stack, moved to the set-aside pile in one go. Their
+ * order doesn't matter, so the card to stop at is shown instead of each one.
+ */
+function Skip({
+  step,
+  sorters,
+  sets,
+}: {
+  step: Extract<PutAwayStep, { kind: 'skip' }>;
+  sorters: number;
+  sets: Map<SetKey, LoadedSet>;
+}) {
+  const { before } = step;
+  const { sorter, cell } = pileCell(step.pile);
+  return (
+    <section className={styles.step} aria-labelledby="step-title">
+      {before && (
+        <div className={styles.artColumn}>
+          <CardArt
+            className={styles.art}
+            setKey={before.setKey}
+            num={before.num}
+            card={catalogCard(before, sets)}
+          />
+        </div>
+      )}
+      <div className={styles.details}>
+        {before && (
+          <p className={styles.cardName}>
+            Stop at {cardName(before, sets)}
+            <span className={styles.cardMeta}>
+              {before.setKey} · {variantLabel(before.variant)}
+            </span>
+          </p>
+        )}
+        <h1 id="step-title" className={styles.leftoverTitle}>
+          {skipText(step.cards.length, step.pile, sorters, Boolean(before))}
+        </h1>
+        <p className={styles.lead}>They’re all bulk, so the order doesn’t matter.</p>
+        <p className={styles.pile} data-sorter={sorters > 1 ? sorter : undefined}>
+          {sorters > 1 && <span className={styles.pileSorter}>{SORTER_NAMES[sorter]}</span>}
+          <span className={styles.pileNumber}>{cell + 1}</span>
+        </p>
+        <Sorters sorters={sorters} used={step.piles} target={step.pile} />
+      </div>
+    </section>
+  );
+}
+
+function skipText(count: number, pile: number, sorters: number, hasNext: boolean): string {
+  return `Put the next ${count} cards on ${pileName(pile, sorters)}${hasNext ? ', up to the card shown' : ''}.`;
+}
+
 function leftoverText(cards: readonly LeftoverCard[]): string {
   return cards.length === 1
     ? 'The last card is to be deposited into bulk.'
@@ -856,6 +911,7 @@ function cardName(card: StackCardInput, sets: Map<SetKey, LoadedSet>): string {
  */
 function stepPause(step: PutAwayStep, pace: number): number {
   if (step.kind === 'scoop') return pace * 4;
+  if (step.kind === 'skip') return pace * 2;
   if (step.kind === 'bulk') return 0;
   if (step.kind === 'file') return pace * 2 + (step.turnTo ? pace * 2 : 0);
   return pace;
@@ -919,6 +975,9 @@ function pagesText(ref: SpreadRef): string {
 function spoken(step: PutAwayStep, sorters: number, sets: Map<SetKey, LoadedSet>): string {
   if (step.kind === 'scoop') {
     return `Scoop up the piles, ${pileName(0, sorters)} through ${pileName(step.piles - 1, sorters)}.`;
+  }
+  if (step.kind === 'skip') {
+    return `${skipText(step.cards.length, step.pile, sorters, Boolean(step.before))} They are all bulk.`;
   }
   if (step.kind === 'bulk') {
     const unsure = step.cards.filter((l) => l.reason === 'unsure').length;
