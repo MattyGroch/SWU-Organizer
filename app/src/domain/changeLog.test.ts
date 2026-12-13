@@ -9,6 +9,7 @@ import {
   ownedLines,
   ownedSnap,
   sameOwned,
+  summarizeGroup,
   type ChangeEntry,
 } from './changeLog';
 import type { SavedDeck } from './decks';
@@ -145,5 +146,39 @@ describe('changeKind', () => {
     expect(changeKind({ area: 'decks', before: null, after: deck() })).toBe('added');
     expect(changeKind({ area: 'decks', before: deck(), after: null })).toBe('removed');
     expect(changeKind({ area: 'decks', before: deck(), after: deck({ name: 'x' }) })).toBe('other');
+  });
+});
+
+describe('summarizeGroup', () => {
+  const row = (extra = {}) => ({
+    area: 'inventory' as const,
+    before: null as ReturnType<typeof snap> | null,
+    after: snap() as ReturnType<typeof snap> | null,
+    ...extra,
+  });
+
+  it('counts copies added, not rows', () => {
+    const entries = [row({ after: snap({ count: 3 }) }), row({ after: snap({ count: 2 }) })];
+    expect(summarizeGroup(entries)).toBe('5 cards added');
+    expect(summarizeGroup([row()])).toBe('1 card added');
+  });
+
+  it('says where put-away copies went', () => {
+    const waiting = snap({ count: 4, unhoused: 4 });
+    const entries = [
+      row({ before: waiting, after: snap({ count: 4, unhoused: 1 }) }),
+      row({ before: waiting, after: snap({ count: 4, bulk: 4 }) }),
+    ];
+    expect(summarizeGroup(entries)).toBe('3 cards to binders, 4 to bulk');
+  });
+
+  it('counts removals, decks and flags', () => {
+    const gone = row({ before: snap({ count: 2 }), after: null });
+    const flag = row({ before: snap(), after: snap({ keepOut: true }) });
+    const made = { area: 'decks' as const, before: null, after: deck() };
+    expect(summarizeGroup([gone, flag, made])).toBe(
+      '2 cards removed, 1 deck created, 1 other change',
+    );
+    expect(summarizeGroup([])).toBe('');
   });
 });

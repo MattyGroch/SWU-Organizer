@@ -9,6 +9,7 @@ import {
   changeKind,
   groupEntries,
   ownedLines,
+  summarizeGroup,
   type ChangeEntry,
   type OwnedSnap,
 } from '~/domain/changeLog';
@@ -184,7 +185,8 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                   <span className={styles.source}>{group.source}</span>
                   <span className={styles.when}>{when(group.at)}</span>
                   <span className={styles.count}>
-                    {group.entries.length} {group.entries.length === 1 ? 'change' : 'changes'}
+                    {summarizeGroup(group.entries) ||
+                      `${group.entries.length} ${group.entries.length === 1 ? 'change' : 'changes'}`}
                   </span>
                 </summary>
                 {!NOT_UNDOABLE.has(group.source) && group.entries.some((e) => !e.undone) && (
