@@ -31,6 +31,7 @@ import {
   type SortKey,
 } from './allRows';
 import { AllColumns } from './allColumns';
+import { allCsvFilename, allRowsCsv, downloadCsv } from './allCsv';
 import { readColumns, writeColumns, type DetailColumn } from './columnPrefs';
 import { InventorySubnav } from './InventoryNav';
 import { InventoryLink } from './inventoryLinks';
@@ -188,6 +189,15 @@ export function AllPage({ entries, sets }: Props) {
           ))}
         </FilterGroup>
         <AllColumns selected={columns} onToggle={toggleColumn} />
+        <button
+          type="button"
+          className={styles.export}
+          disabled={rows.length === 0}
+          title="Download the rows shown, with the columns shown, as a CSV file"
+          onClick={() => downloadCsv(allRowsCsv(rows, columns), allCsvFilename(new Date()))}
+        >
+          Export CSV
+        </button>
         {setsOwned.length > 1 && (
           <FilterGroup label="Sets">
             {setsOwned.map((entry) => (
