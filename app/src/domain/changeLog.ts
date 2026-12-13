@@ -95,7 +95,12 @@ export function summarizeGroup(entries: readonly Pick<ChangeEntry, 'area' | 'bef
   let toWaiting = 0;
   let decksMade = 0;
   let decksGone = 0;
+  let decksBuilt = 0;
+  let decksTaken = 0;
   let decksEdited = 0;
+  let confirmed = 0;
+  let keptOut = 0;
+  let released = 0;
   let other = 0;
   const binderOf = (s: OwnedSnap | null) =>
     s ? Math.max(0, s.count - (s.bulk ?? 0) - (s.unhoused ?? 0)) : 0;
@@ -104,7 +109,13 @@ export function summarizeGroup(entries: readonly Pick<ChangeEntry, 'area' | 'bef
       const kind = changeKind(e);
       if (kind === 'added') decksMade++;
       else if (kind === 'removed') decksGone++;
-      else decksEdited++;
+      else {
+        const was = !!(e.before as SavedDeck | null)?.constructed;
+        const is = !!(e.after as SavedDeck | null)?.constructed;
+        if (!was && is) decksBuilt++;
+        else if (was && !is) decksTaken++;
+        else decksEdited++;
+      }
       continue;
     }
     const b = e.before as OwnedSnap | null;
@@ -116,7 +127,10 @@ export function summarizeGroup(entries: readonly Pick<ChangeEntry, 'area' | 'bef
       toBinder += Math.max(0, binderOf(a) - binderOf(b));
       toBulk += Math.max(0, (a?.bulk ?? 0) - (b?.bulk ?? 0));
       toWaiting += Math.max(0, (a?.unhoused ?? 0) - (b?.unhoused ?? 0));
-    } else other++;
+    } else if (!b?.checked && a?.checked) confirmed++;
+    else if (!b?.keepOut && a?.keepOut) keptOut++;
+    else if (b?.keepOut && !a?.keepOut) released++;
+    else other++;
   }
   const cards = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`;
   const parts: string[] = [];
@@ -131,6 +145,12 @@ export function summarizeGroup(entries: readonly Pick<ChangeEntry, 'area' | 'bef
   real.forEach(([n, label], i) => parts.push(`${i === 0 ? cards(n) : n} ${label}`));
   if (decksMade) parts.push(`${decksMade} ${decksMade === 1 ? 'deck' : 'decks'} created`);
   if (decksGone) parts.push(`${decksGone} ${decksGone === 1 ? 'deck' : 'decks'} deleted`);
+  const decks = (n: number) => `${n} ${n === 1 ? 'deck' : 'decks'}`;
+  if (decksBuilt) parts.push(`${decks(decksBuilt)} built from the binder`);
+  if (decksTaken) parts.push(`${decks(decksTaken)} taken apart`);
+  if (confirmed) parts.push(`${confirmed} ${confirmed === 1 ? 'promo' : 'promos'} confirmed`);
+  if (keptOut) parts.push(`${cards(keptOut)} kept out of decks`);
+  if (released) parts.push(`${cards(released)} released to decks`);
   if (decksEdited) parts.push(`${decksEdited} ${decksEdited === 1 ? 'deck' : 'decks'} edited`);
   if (other) parts.push(`${other} ${other === 1 ? 'other change' : 'other changes'}`);
   return parts.join(', ');

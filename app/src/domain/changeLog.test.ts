@@ -177,7 +177,17 @@ describe('summarizeGroup', () => {
     const flag = row({ before: snap(), after: snap({ keepOut: true }) });
     const made = { area: 'decks' as const, before: null, after: deck() };
     expect(summarizeGroup([gone, flag, made])).toBe(
-      '2 cards removed, 1 deck created, 1 other change',
+      '2 cards removed, 1 deck created, 1 card kept out of decks',
+    );
+    const built = {
+      area: 'decks' as const,
+      before: deck(),
+      after: deck({ constructed: true } as never),
+    };
+    const apart = { area: 'decks' as const, before: built.after, after: deck() };
+    const edit = { area: 'decks' as const, before: deck(), after: deck({ name: 'New' }) };
+    expect(summarizeGroup([built, apart, edit])).toBe(
+      '1 deck built from the binder, 1 deck taken apart, 1 deck edited',
     );
     expect(summarizeGroup([])).toBe('');
   });
