@@ -8,7 +8,9 @@ import {
   deckLines,
   changeKind,
   groupEntries,
+  mergeSyncGroups,
   ownedLines,
+  summarizeGroup,
   type ChangeEntry,
   type OwnedSnap,
 } from '~/domain/changeLog';
@@ -62,6 +64,23 @@ function describe(
 }
 
 /** Changes made by another device arriving through sync belong to that device's history. */
+/** Two arrows chasing each other: "this came from another device". */
+function SyncIcon() {
+  return (
+    <svg
+      className={styles.synced}
+      viewBox="0 0 24 24"
+      role="img"
+      aria-label="From another device"
+      fill="currentColor"
+    >
+      <title>From another device</title>
+      <path d="M6.876 15.124C7.93 16.849 9.831 18 12 18c2.612 0 4.835-1.67 5.659-4h2.089c-.888 3.45-4.02 6-7.748 6-2.72 0-5.123-1.357-6.568-3.432L3 19v-6h6l-2.124 2.124Zm10.249-6.248C16.07 7.151 14.17 6 12 6 9.387 6 7.164 7.67 6.34 10H4.25C5.138 6.55 8.271 4 12 4c2.72 0 5.123 1.357 6.569 3.431L21 5v6h-6l2.125-2.125Z" />
+    </svg>
+  );
+}
+
+const SYNCED = 'Sync from another device';
 const NOT_UNDOABLE = new Set(['Sync from another device', 'First sync']);
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -131,7 +150,7 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
         (!area || e.area === area) &&
         (!needle || describe(e, sets).what.toLowerCase().includes(needle)),
     );
-    return groupEntries(kept);
+    return mergeSyncGroups(groupEntries(kept));
   }, [entries, text, source, area, range, sets]);
 
   return (
@@ -181,11 +200,28 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
             <li key={group.groupId} className={styles.group}>
               <details>
                 <summary className={styles.summary}>
-                  <span className={styles.source}>{group.source}</span>
-                  <span className={styles.when}>{when(group.at)}</span>
-                  <span className={styles.count}>
-                    {group.entries.length} {group.entries.length === 1 ? 'change' : 'changes'}
-                  </span>
+                  {(() => {
+                    const summary = summarizeGroup(group.entries);
+                    const n = group.entries.length;
+                    const fallback = `${n} ${n === 1 ? 'change' : 'changes'}`;
+                    // Another device's action: say what it did, and tag where it came from.
+                    if (group.source === SYNCED) {
+                      return (
+                        <>
+                          <SyncIcon />
+                          <span className={styles.source}>{summary || fallback}</span>
+                          <span className={styles.when}>{when(group.at)}</span>
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        <span className={styles.source}>{group.source}</span>
+                        <span className={styles.when}>{when(group.at)}</span>
+                        <span className={styles.count}>{summary || fallback}</span>
+                      </>
+                    );
+                  })()}
                 </summary>
                 {!NOT_UNDOABLE.has(group.source) && group.entries.some((e) => !e.undone) && (
                   <div className={styles.groupActions}>

@@ -82,6 +82,80 @@ export function changeKind(entry: Pick<ChangeEntry, 'area' | 'before' | 'after'>
   return placed(before) !== placed(after) ? 'moved' : 'other';
 }
 
+/**
+ * A group of changes in a few words: "300 cards added", "12 cards to binders, 288 to bulk".
+ * Copies are counted, not rows. A change that moves copies without adding or removing any
+ * counts toward where they went; flags and deck edits are tallied last.
+ */
+export function summarizeGroup(entries: readonly Pick<ChangeEntry, 'area' | 'before' | 'after'>[]) {
+  let added = 0;
+  let removed = 0;
+  let toBinder = 0;
+  let toBulk = 0;
+  let toWaiting = 0;
+  let decksMade = 0;
+  let decksGone = 0;
+  let decksBuilt = 0;
+  let decksTaken = 0;
+  let decksEdited = 0;
+  let confirmed = 0;
+  let keptOut = 0;
+  let released = 0;
+  let other = 0;
+  const binderOf = (s: OwnedSnap | null) =>
+    s ? Math.max(0, s.count - (s.bulk ?? 0) - (s.unhoused ?? 0)) : 0;
+  for (const e of entries) {
+    if (e.area === 'decks') {
+      const kind = changeKind(e);
+      if (kind === 'added') decksMade++;
+      else if (kind === 'removed') decksGone++;
+      else {
+        const was = !!(e.before as SavedDeck | null)?.constructed;
+        const is = !!(e.after as SavedDeck | null)?.constructed;
+        if (!was && is) decksBuilt++;
+        else if (was && !is) decksTaken++;
+        else decksEdited++;
+      }
+      continue;
+    }
+    const b = e.before as OwnedSnap | null;
+    const a = e.after as OwnedSnap | null;
+    const delta = (a?.count ?? 0) - (b?.count ?? 0);
+    if (delta > 0) added += delta;
+    else if (delta < 0) removed -= delta;
+    else if (changeKind(e) === 'moved') {
+      toBinder += Math.max(0, binderOf(a) - binderOf(b));
+      toBulk += Math.max(0, (a?.bulk ?? 0) - (b?.bulk ?? 0));
+      toWaiting += Math.max(0, (a?.unhoused ?? 0) - (b?.unhoused ?? 0));
+    } else if (!b?.checked && a?.checked) confirmed++;
+    else if (!b?.keepOut && a?.keepOut) keptOut++;
+    else if (b?.keepOut && !a?.keepOut) released++;
+    else other++;
+  }
+  const cards = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`;
+  const parts: string[] = [];
+  if (added) parts.push(`${cards(added)} added`);
+  if (removed) parts.push(`${cards(removed)} removed`);
+  const moves = [
+    toBinder && (toBinder === 1 ? 'to a binder' : 'to binders'),
+    toBulk && 'to bulk',
+    toWaiting && 'waiting for a home',
+  ].map((label, i) => (label ? [[toBinder, toBulk, toWaiting][i]!, label] : null));
+  const real = moves.filter((m): m is [number, string] => m !== null);
+  real.forEach(([n, label], i) => parts.push(`${i === 0 ? cards(n) : n} ${label}`));
+  if (decksMade) parts.push(`${decksMade} ${decksMade === 1 ? 'deck' : 'decks'} created`);
+  if (decksGone) parts.push(`${decksGone} ${decksGone === 1 ? 'deck' : 'decks'} deleted`);
+  const decks = (n: number) => `${n} ${n === 1 ? 'deck' : 'decks'}`;
+  if (decksBuilt) parts.push(`${decks(decksBuilt)} built from the binder`);
+  if (decksTaken) parts.push(`${decks(decksTaken)} taken apart`);
+  if (confirmed) parts.push(`${confirmed} ${confirmed === 1 ? 'promo' : 'promos'} confirmed`);
+  if (keptOut) parts.push(`${cards(keptOut)} kept out of decks`);
+  if (released) parts.push(`${cards(released)} released to decks`);
+  if (decksEdited) parts.push(`${decksEdited} ${decksEdited === 1 ? 'deck' : 'decks'} edited`);
+  if (other) parts.push(`${other} ${other === 1 ? 'other change' : 'other changes'}`);
+  return parts.join(', ');
+}
+
 /** A line about a deck; `card` names the card it is about, when it is about one. */
 export type DeckLine = { text: string; card?: { setKey: SetKey; base: number } };
 
@@ -214,6 +288,28 @@ export function groupEntries(entries: readonly ChangeEntry[]): ChangeGroup[] {
   }
   for (const group of groups.values()) group.entries.sort((x, y) => x.at - y.at);
   return [...groups.values()].sort((x, y) => y.at - x.at);
+}
+
+/**
+ * Changes arriving from another device land in several small batches, one per sync. Joins
+ * neighbouring batches (newest first, within `gapMs`) into one group so an action there
+ * reads as one line. Display only: nothing stored changes.
+ */
+export function mergeSyncGroups(
+  groups: readonly ChangeGroup[],
+  source = 'Sync from another device',
+  gapMs = 120_000,
+): ChangeGroup[] {
+  const out: ChangeGroup[] = [];
+  for (const group of groups) {
+    const last = out[out.length - 1];
+    if (last && last.source === source && group.source === source && last.at - group.at <= gapMs) {
+      last.entries = [...group.entries, ...last.entries].sort((x, y) => x.at - y.at);
+      continue;
+    }
+    out.push({ ...group });
+  }
+  return out;
 }
 
 const DAY = 86_400_000;
