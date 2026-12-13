@@ -48,7 +48,7 @@ export function useIntakeCount(): number {
 /** How long writes must pause before orphans are rescanned. */
 const ORPHAN_SCAN_DELAY_MS = 250;
 
-async function loadOrphans(): Promise<Orphan[]> {
+export async function loadOrphans(): Promise<Orphan[]> {
   const library = await readDeckLibrary();
   // Only the cards built decks hold can be orphaned, so read just those owned rows rather
   // than the whole collection.

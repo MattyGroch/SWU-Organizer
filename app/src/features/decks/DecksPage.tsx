@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { queueDeck, queueMissing } from '~/data/intake';
+import { loadOrphans } from '~/features/intake/useIntake';
 
 import { variantLabel, type LoadedSet } from '~/domain/catalog';
 import type { DeckUpgrade } from '~/domain/deckUpgrades';
@@ -182,9 +183,26 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
           homes={homes}
           quotaOf={quotaOf}
           onClose={() => setPickList(null)}
-          onConstruct={(pulls, takes) =>
-            void deckLibrary.construct(pickListDeck.id, pulls, takes, homes)
-          }
+          onConstruct={(pulls, takes) => {
+            const deckId = pickListDeck.id;
+            void (async () => {
+              await deckLibrary.construct(deckId, pulls, takes, homes);
+              // A build can't tell you a copy it lists isn't in the inventory: it records a
+              // placeholder. Say so now, while you still have the cards in your hands.
+              const missing = (await loadOrphans()).filter((o) => o.deckId === deckId);
+              const count = missing.reduce((sum, o) => sum + o.count, 0);
+              if (count > 0) {
+                showToast({
+                  tone: 'warning',
+                  message: `Built, but ${count} ${count === 1 ? 'copy isn’t' : 'copies aren’t'} in your inventory. The deck recorded placeholders. Add the real cards in Intake.`,
+                  action: {
+                    label: 'Open Intake',
+                    onAction: () => void navigate({ to: '/intake' }),
+                  },
+                });
+              }
+            })();
+          }}
           onDeconstruct={() => deckLibrary.deconstruct(pickListDeck.id, quotaOf)}
         />
       )}
