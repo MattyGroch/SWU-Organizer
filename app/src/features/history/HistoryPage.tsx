@@ -210,7 +210,12 @@ export function HistoryPage({ sets }: { sets: ReadonlyMap<SetKey, LoadedSet> }) 
                         <>
                           <SyncIcon />
                           <span className={styles.source}>{summary || fallback}</span>
-                          <span className={styles.when}>{when(group.at)}</span>
+                          <span
+                            className={styles.when}
+                            title="When this device received the change, not when it was made"
+                          >
+                            Synced {when(group.at)}
+                          </span>
                         </>
                       );
                     }
