@@ -66,15 +66,8 @@ export function SelectedCardPanel({
   linkDecks = true,
   onClose,
 }: Props) {
-  if (!active) {
-    return (
-      <div className={styles.panel} aria-live="polite">
-        <p className={styles.placeholder}>
-          No card selected — search above, or pick a slot. Press <kbd>/</kbd> to search.
-        </p>
-      </div>
-    );
-  }
+  // Nothing selected: render nothing, so no empty banner takes up space.
+  if (!active) return null;
 
   const { card } = active;
   const pocket = pocketCounts(counts, held);
