@@ -49,7 +49,7 @@ Check `docker ps` for both APIs to report healthy, then sign in on beta and choo
 
 1. Make sure the commit has been on beta, and that what you changed works there. Test migrations on a fresh reseed if the release changes stored data.
 2. **Snapshot the database** if the release touches stored data (see below).
-3. Tag it: create `vX.Y.Z` on that commit on GitHub. The publish workflow builds and pushes the image for the tag; wait for that run to succeed. **Do this before step 4**, or the app container has no image to pull.
+3. Tag it and publish a GitHub Release: **every promotion gets a new version tag and a release**, with user-facing notes (highlights, upgrade notes such as the schema gate, links to the merged PRs). Draft the notes from the PRs merged since the last tag, then run `gh release create vX.Y.Z --target <full commit sha> --latest --title "vX.Y.Z — …" --notes-file <file>`, which creates the tag and the release together. Never reuse or move a tag. The publish workflow builds and pushes the image for the tag; wait for that run to succeed. **Do this before step 4**, or the app container has no image to pull.
 4. In stack 7 (Portainer), set the git **Repository reference** to `refs/tags/vX.Y.Z` and the Environment variable `SWU_APP_TAG` to `vX.Y.Z`, then **Update the stack**. The containers are recreated: a few seconds' downtime.
 5. Check production: the site loads, `/api/auth/me` returns 401 signed out, and the app container's image is the new tag.
 
