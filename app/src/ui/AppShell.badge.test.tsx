@@ -49,4 +49,19 @@ describe('Intake nav badge', () => {
     );
     expect(await screen.findByLabelText(/1 cards need a home/)).toBeInTheDocument();
   });
+
+  it('says which build this is in the footer', async () => {
+    const root = createRootRoute({ component: () => <AppShell>content</AppShell> });
+    const index = createRoute({ getParentRoute: () => root, path: '/', component: () => null });
+    render(
+      <RouterProvider
+        router={createRouter({
+          routeTree: root.addChildren([index]),
+          history: createMemoryHistory({ initialEntries: ['/'] }),
+        })}
+      />,
+    );
+    // Tests run unstamped, like a dev machine.
+    expect(await screen.findByRole('contentinfo')).toHaveTextContent('SWU Organizer dev build');
+  });
 });

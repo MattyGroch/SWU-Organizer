@@ -7,6 +7,7 @@ import { useIntakeCount, useOrphanCount, useUnhousedCount } from '~/features/int
 
 import styles from './AppShell.module.css';
 import { StorageBanner } from './StorageBanner';
+import { APP_VERSION } from './appVersion';
 import { isBetaHost } from './isBetaHost';
 import { usePublishedHeight } from './usePublishedHeight';
 
@@ -69,6 +70,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       <FirstSyncDialog />
       <main className={styles.main}>{children}</main>
+      <footer className={styles.footer}>
+        SWU Organizer{' '}
+        {APP_VERSION.href ? (
+          <a href={APP_VERSION.href} target="_blank" rel="noreferrer" title="Release notes">
+            {APP_VERSION.text}
+          </a>
+        ) : (
+          <span>{APP_VERSION.text}</span>
+        )}
+      </footer>
     </div>
   );
 }
