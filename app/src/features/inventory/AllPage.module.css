@@ -200,3 +200,12 @@
   align-items: center;
   white-space: nowrap;
 }
+
+/* The cost badge is 1.8em tall: the aspect hexes (1em) and rarity tile (1.2em) match it. */
+.aspects {
+  font-size: 1.8em;
+}
+
+.rarity {
+  font-size: 1.5em;
+}

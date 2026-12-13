@@ -2,6 +2,8 @@ import type { OwnedPrinting } from '~/data/db';
 import { VARIANTS, exactLabel, type LoadedSet } from '~/domain/catalog';
 import { binderLayout } from '~/domain/binder';
 import { cardKey, deckHoldings } from '~/domain/deckBuild';
+import { promoGroups } from '~/domain/promoCheck';
+import { matchesCardTraits, type Filters } from '~/features/binder/cardRows';
 import type { DeckLibrary } from '~/domain/decks';
 import type { SetKey } from '~/domain/types';
 
@@ -29,6 +31,8 @@ export type AllRow = {
   count: number;
   places: Place[];
   keepOut: boolean;
+  /** A promo of a card with several promo numbers, never confirmed (see the promo check). */
+  toConfirm: boolean;
   /** From the catalog: absent when the card isn't in it. */
   type?: string;
   cost?: number;
@@ -39,7 +43,10 @@ export type AllRow = {
 type Source = Pick<
   OwnedPrinting,
   'setKey' | 'base' | 'num' | 'variant' | 'count' | 'bulk' | 'unhoused'
-> & { /** Marked as never to go into a deck. */ keepOut?: boolean };
+> & {
+  /** Marked as never to go into a deck. */ keepOut?: boolean;
+  /** A promo's "these copies were identified" mark. */ checked?: boolean;
+};
 
 const variantOrder = (variant: OwnedPrinting['variant']) => VARIANTS.indexOf(variant);
 
@@ -121,6 +128,11 @@ export function buildAllRows(
     }
   }
 
+  const unconfirmed = new Set(
+    promoGroups(rows, sets)
+      .filter((g) => g.unchecked)
+      .map((g) => `${g.setKey}:${g.base}:${g.variant}`),
+  );
   return rows.map((row) => {
     const set = sets.get(row.setKey);
     const card = set?.cardsByBase.get(row.base);
@@ -147,6 +159,7 @@ export function buildAllRows(
       count: row.count,
       places,
       keepOut: Boolean(row.keepOut),
+      toConfirm: !row.checked && unconfirmed.has(`${row.setKey}:${row.base}:${row.variant}`),
       ...(card?.type && { type: card.type }),
       ...(card?.cost !== undefined && { cost: card.cost }),
       aspects: card?.aspects ?? [],
@@ -235,7 +248,22 @@ export type AllFilter = {
   hiddenSets: readonly SetKey[];
   /** Show only printings with copies in at least one of these places. Empty: every printing. */
   places: readonly PlaceKind[];
+  /** The Aspect, Rarity and Type chips. */
+  chips?: Filters;
+  /** Only these printings; empty lets every one through. */
+  variants?: readonly OwnedPrinting['variant'][];
+  /** Only these amounts; empty lets every amount through. */
+  copies?: readonly CopyBand[];
+  /** Only printings with every one of these flags. */
+  flags?: readonly RowFlag[];
 };
+
+/** How many copies of a printing: one, two, three, or more than a playset. */
+export type CopyBand = '1' | '2' | '3' | 'more';
+export type RowFlag = 'noDecks' | 'toConfirm';
+
+export const copyBand = (count: number): CopyBand =>
+  count > 3 ? 'more' : (String(count) as CopyBand);
 
 export function filterAllRows(rows: readonly AllRow[], filter: AllFilter): AllRow[] {
   const q = filter.query.trim().toLowerCase();
@@ -244,6 +272,11 @@ export function filterAllRows(rows: readonly AllRow[], filter: AllFilter): AllRo
     if (filter.places.length > 0 && !row.places.some((p) => filter.places.includes(p.kind))) {
       return false;
     }
+    if (filter.chips && !matchesCardTraits(row, filter.chips)) return false;
+    if (filter.variants?.length && !filter.variants.includes(row.variant)) return false;
+    if (filter.copies?.length && !filter.copies.includes(copyBand(row.count))) return false;
+    if (filter.flags?.includes('noDecks') && !row.keepOut) return false;
+    if (filter.flags?.includes('toConfirm') && !row.toConfirm) return false;
     if (!q) return true;
     return [row.name, row.subtitle ?? '', row.num, String(row.base), row.printing]
       .join(' ')

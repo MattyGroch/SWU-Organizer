@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
 import type { DeckLibrary, SavedDeck } from '~/domain/decks';
 
-import { buildAllRows, filterAllRows, placeLabel, sortAllRows } from './allRows';
+import { EMPTY_FILTERS } from '~/features/binder/cardRows';
+
+import { buildAllRows, copyBand, filterAllRows, placeLabel, sortAllRows } from './allRows';
 
 const lof = toLoadedSet(
   parseSetCatalog({
@@ -217,5 +219,45 @@ describe('sortAllRows', () => {
   it('puts a missing value last whichever way it runs', () => {
     // Early Card has no cost.
     expect(names({ key: 'cost', dir: 'desc' })).toEqual(['Darth Sidious', 'Early Card']);
+  });
+});
+
+describe('filterAllRows, card and printing filters', () => {
+  const rows = buildAllRows(
+    [
+      { setKey: 'LOF', base: 39, num: '039', variant: 'normal', count: 4 },
+      { setKey: 'LOF', base: 39, num: 'P25-95', variant: 'promo', count: 1 },
+      { setKey: 'LOF', base: 39, num: 'P25-96', variant: 'promo', count: 1, checked: true },
+      { setKey: 'LOF', base: 5, num: '005', variant: 'normal', count: 2, keepOut: true },
+    ],
+    { customDecks: [] } as unknown as DeckLibrary,
+    sets,
+    order,
+  );
+  const base = { query: '', hiddenSets: [], places: [] } as const;
+  const nums = (filter: Partial<Parameters<typeof filterAllRows>[1]>) =>
+    filterAllRows(rows, { ...base, ...filter }).map((r) => r.num);
+
+  it('filters by the aspect, rarity and type chips', () => {
+    expect(nums({ chips: { ...EMPTY_FILTERS, type: ['Event'] } })).toEqual(['005']);
+    expect(nums({ chips: { ...EMPTY_FILTERS, aspect: ['Villainy'] } })).toEqual([
+      '039',
+      'P25-95',
+      'P25-96',
+    ]);
+    expect(nums({ chips: { ...EMPTY_FILTERS, rarity: ['Common'] } })).toEqual(['005']);
+  });
+
+  it('filters by printing and by how many copies', () => {
+    expect(nums({ variants: ['promo'] })).toEqual(['P25-95', 'P25-96']);
+    expect(nums({ copies: ['more'] })).toEqual(['039']);
+    expect(nums({ copies: ['1', '2'] })).toEqual(['005', 'P25-95', 'P25-96']);
+    expect(copyBand(7)).toBe('more');
+  });
+
+  it('filters by flag: kept out of decks, and promos still to confirm', () => {
+    expect(nums({ flags: ['noDecks'] })).toEqual(['005']);
+    // Only the promo whose version was never confirmed; the confirmed one and plain cards are left out.
+    expect(nums({ flags: ['toConfirm'] })).toEqual(['P25-95']);
   });
 });

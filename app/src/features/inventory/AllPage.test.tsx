@@ -133,6 +133,7 @@ describe('Everything page', () => {
         .map((r) => within(r).getAllByRole('rowheader')[0]!.textContent?.slice(0, 5));
     expect(within(table).getByText('Villainy, Command')).toBeInTheDocument();
     expect(within(table).getByText('Legendary')).toBeInTheDocument();
+    expect(within(table).getByRole('img', { name: 'Cost 5' })).toBeInTheDocument();
     expect(names()).toEqual(['Early', 'Darth']);
 
     await userEvent.click(within(table).getByRole('button', { name: /^Copies/ }));
@@ -151,6 +152,20 @@ describe('Everything page', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Rarity' }));
     expect(within(table).queryByText('Legendary')).not.toBeInTheDocument();
     expect(localStorage.getItem('all:columns')).not.toContain('rarity');
+  });
+
+  it('narrows by the card, printing and copies filters, and clears them all', async () => {
+    await db.owned.bulkPut([owned('039', 39, 'normal', 4), owned('005', 5, 'normal', 1)]);
+    renderAll();
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: 'More than 3' }));
+    await waitFor(() => expect(screen.queryByText('Early Card')).not.toBeInTheDocument());
+    expect(screen.getByText('Darth Sidious')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('match');
+    await userEvent.click(screen.getByRole('button', { name: /Clear all/ }));
+    expect(await screen.findByText('Early Card')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Event' }));
+    await waitFor(() => expect(screen.queryByText('Darth Sidious')).not.toBeInTheDocument());
   });
 
   it('says so when nothing is owned', async () => {
