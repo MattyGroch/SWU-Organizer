@@ -6,7 +6,9 @@ import { useNarrow } from '~/ui/useNarrow';
 import type { LoadedSet, SetManifestEntry } from '~/domain/catalog';
 import { useSharedCollection } from '~/data/shared';
 import type { SetKey } from '~/domain/types';
-import { FilterChip, FilterGroup } from '~/features/binder/FilterBar';
+import { EMPTY_FILTERS, hasActiveFilters, type Filters } from '~/features/binder/cardRows';
+import { FilterBar, FilterChip, FilterGroup } from '~/features/binder/FilterBar';
+import { variantLabel, VARIANTS, type VariantSlug } from '~/domain/catalog';
 import { useAllOwned } from '~/features/binder/useOwnership';
 import { useDeckLibrary } from '~/features/decks/useDeckLibrary';
 import { Loader } from '~/ui/Loader';
@@ -18,6 +20,8 @@ import {
   placeLabel,
   sortAllRows,
   type AllRow,
+  type CopyBand,
+  type RowFlag,
   type Place,
   type PlaceKind,
   type Sort,
@@ -27,6 +31,13 @@ import { AllColumns } from './allColumns';
 import { readColumns, writeColumns, type DetailColumn } from './columnPrefs';
 import { InventorySubnav } from './InventoryNav';
 import { InventoryLink } from './inventoryLinks';
+
+const COPY_BANDS: { band: CopyBand; label: string }[] = [
+  { band: '1', label: '1' },
+  { band: '2', label: '2' },
+  { band: '3', label: '3' },
+  { band: 'more', label: 'More than 3' },
+];
 
 const PLACE_FILTERS: { kind: PlaceKind; label: string }[] = [
   { kind: 'binder', label: 'In the binder' },
@@ -53,6 +64,10 @@ export function AllPage({ entries, sets }: Props) {
   const [query, setQuery] = useState('');
   const [hiddenSets, setHiddenSets] = useState<SetKey[]>([]);
   const [places, setPlaces] = useState<PlaceKind[]>([]);
+  const [chips, setChips] = useState<Filters>(EMPTY_FILTERS);
+  const [variants, setVariants] = useState<VariantSlug[]>([]);
+  const [copyBands, setCopyBands] = useState<CopyBand[]>([]);
+  const [flags, setFlags] = useState<RowFlag[]>([]);
   const [sort, setSort] = useState<Sort | null>(null);
   const [columns, setColumns] = useState<DetailColumn[]>(readColumns);
   const narrow = useNarrow();
@@ -63,12 +78,35 @@ export function AllPage({ entries, sets }: Props) {
     [owned, library, sets, setOrder],
   );
   const rows = useMemo(
-    () => sortAllRows(filterAllRows(all, { query, hiddenSets, places }), sort, setOrder),
-    [all, query, hiddenSets, places, sort, setOrder],
+    () =>
+      sortAllRows(
+        filterAllRows(all, {
+          query,
+          hiddenSets,
+          places,
+          chips,
+          variants,
+          copies: copyBands,
+          flags,
+        }),
+        sort,
+        setOrder,
+      ),
+    [all, query, hiddenSets, places, chips, variants, copyBands, flags, sort, setOrder],
   );
   const copies = rows.reduce((sum, row) => sum + row.count, 0);
   const setsOwned = entries.filter((entry) => all.some((row) => row.setKey === entry.key));
-  const filtering = query !== '' || hiddenSets.length > 0 || places.length > 0;
+  const printingsOwned = VARIANTS.filter((v) => all.some((row) => row.variant === v));
+  const filtering =
+    query !== '' ||
+    hiddenSets.length > 0 ||
+    places.length > 0 ||
+    hasActiveFilters(chips) ||
+    variants.length + copyBands.length + flags.length > 0;
+  const toggle = <T,>(set: (fn: (current: T[]) => T[]) => void, value: T) =>
+    set((current) =>
+      current.includes(value) ? current.filter((v) => v !== value) : [...current, value],
+    );
 
   const togglePlace = (kind: PlaceKind) =>
     setPlaces((current) =>
@@ -162,6 +200,62 @@ export function AllPage({ entries, sets }: Props) {
           </FilterGroup>
         )}
       </div>
+
+      <FilterBar
+        filters={chips}
+        onChange={setChips}
+        omit={['status', 'name']}
+        extra={{
+          active: variants.length + copyBands.length + flags.length,
+          onClear: () => {
+            setVariants([]);
+            setCopyBands([]);
+            setFlags([]);
+          },
+          groups: (
+            <>
+              <FilterGroup label="Printing">
+                {printingsOwned.map((v) => (
+                  <FilterChip
+                    key={v}
+                    pressed={variants.includes(v)}
+                    onClick={() => toggle(setVariants, v)}
+                  >
+                    {variantLabel(v)}
+                  </FilterChip>
+                ))}
+              </FilterGroup>
+              <FilterGroup label="Copies">
+                {COPY_BANDS.map(({ band, label }) => (
+                  <FilterChip
+                    key={band}
+                    pressed={copyBands.includes(band)}
+                    onClick={() => toggle(setCopyBands, band)}
+                  >
+                    {label}
+                  </FilterChip>
+                ))}
+              </FilterGroup>
+              <FilterGroup label="Flags">
+                <FilterChip
+                  pressed={flags.includes('noDecks')}
+                  title="Marked never to go into a deck"
+                  onClick={() => toggle(setFlags, 'noDecks')}
+                >
+                  No decks
+                </FilterChip>
+                <FilterChip
+                  pressed={flags.includes('toConfirm')}
+                  title="Promos of a card with several promo numbers, not yet confirmed"
+                  onClick={() => toggle(setFlags, 'toConfirm')}
+                >
+                  Promos to confirm
+                </FilterChip>
+              </FilterGroup>
+            </>
+          ),
+        }}
+      />
 
       {owned === undefined ? (
         <Loader label="Opening your collection" />
