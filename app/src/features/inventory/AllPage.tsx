@@ -7,6 +7,8 @@ import type { LoadedSet, SetManifestEntry } from '~/domain/catalog';
 import { useSharedCollection } from '~/data/shared';
 import type { SetKey } from '~/domain/types';
 import { EMPTY_FILTERS, hasActiveFilters, type Filters } from '~/features/binder/cardRows';
+import { RarityBadge } from '~/features/binder/RarityBadge';
+import { CostBadge } from '~/features/decks/CostBadge';
 import { FilterBar, FilterChip, FilterGroup } from '~/features/binder/FilterBar';
 import { variantLabel, VARIANTS, type VariantSlug } from '~/domain/catalog';
 import { useAllOwned } from '~/features/binder/useOwnership';
@@ -327,9 +329,19 @@ function AllRowView({
         )}
       </td>
       {columns.includes('type') && <td>{row.type ?? ''}</td>}
-      {columns.includes('cost') && <td className={styles.num}>{row.cost ?? ''}</td>}
+      {columns.includes('cost') && (
+        <td className={styles.num}>
+          <CostBadge cost={row.cost} />
+        </td>
+      )}
       {columns.includes('aspects') && <td>{row.aspects.join(', ')}</td>}
-      {columns.includes('rarity') && <td>{row.rarity ?? ''}</td>}
+      {columns.includes('rarity') && (
+        <td>
+          <RarityBadge rarity={row.rarity} title={row.rarity}>
+            <span className="visually-hidden">{row.rarity}</span>
+          </RarityBadge>
+        </td>
+      )}
       <td className={styles.num}>{row.count}</td>
       <td>
         <ul className={styles.places}>

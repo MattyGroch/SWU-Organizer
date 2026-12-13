@@ -133,6 +133,7 @@ describe('Everything page', () => {
         .map((r) => within(r).getAllByRole('rowheader')[0]!.textContent?.slice(0, 5));
     expect(within(table).getByText('Villainy, Command')).toBeInTheDocument();
     expect(within(table).getByText('Legendary')).toBeInTheDocument();
+    expect(within(table).getByRole('img', { name: 'Cost 5' })).toBeInTheDocument();
     expect(names()).toEqual(['Early', 'Darth']);
 
     await userEvent.click(within(table).getByRole('button', { name: /^Copies/ }));
