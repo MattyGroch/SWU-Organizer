@@ -107,6 +107,14 @@ const expectDeckText = (text: string | RegExp, name?: string) =>
     timeout: UI_SETTLES,
   });
 
+/** Waits for a status badge on a deck row, found by its accessible name (e.g. "2 unavailable"). */
+const expectDeckBadge = (name: string | RegExp, deckName?: string) =>
+  waitFor(
+    () =>
+      expect(within(deckItem(deckName)).getAllByRole('img', { name }).length).toBeGreaterThan(0),
+    { timeout: UI_SETTLES },
+  );
+
 /** Waits until the deck sits under the given status section (its heading carries the status). */
 const expectDeckGroup = (group: string, name?: string) =>
   waitFor(() => expect(deckItem(name).closest(`[data-group="${group}"]`)).not.toBeNull(), {
@@ -382,7 +390,7 @@ describe('decks tab, end to end', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Mark as built, cards missing' }));
 
     // Left them in the other deck: this one is built, missing 2 that are owned elsewhere.
-    await expectDeckText('2 missing');
+    await expectDeckBadge('2 unavailable');
     await user.click(within(deckItem()).getByRole('button', { name: /Krennic Troopers/ }));
     await expectDeckText('2 owned elsewhere');
     expect(within(deckItem()).queryByText(/not owned/)).not.toBeInTheDocument();
@@ -501,7 +509,7 @@ describe('decks tab, end to end', () => {
       expect(other).toMatchObject({ constructed: true, pulledCards: [] });
     });
     // The deck that lost its cards is under Needs attention; the one it took from stays built.
-    await expectDeckText(/^\d+ missing$/, 'Other deck');
+    await expectDeckBadge(/^\d+ (unowned|unavailable)$/, 'Other deck');
     await expectDeckGroup('built', 'Krennic Troopers');
   });
 
@@ -544,7 +552,7 @@ describe('decks tab, end to end', () => {
       within(dialog).getByRole('heading', { name: 'Not owned — purchase list' }),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Mark as built, cards missing' }));
-    await expectDeckText(/^\d+ missing$/);
+    await expectDeckBadge(/^\d+ (unowned|unavailable)$/);
     await user.click(within(deckItem()).getByRole('button', { name: /Krennic Troopers/ }));
     expect(await within(myDecks()).findByText('5 not owned')).toBeInTheDocument();
   });
@@ -776,7 +784,7 @@ describe('decks tab, end to end', () => {
         name: 'Mark as built, cards missing',
       }),
     );
-    await expectDeckText(/^\d+ missing$/);
+    await expectDeckBadge(/^\d+ (unowned|unavailable)$/);
     await user.click(within(deckItem()).getByRole('button', { name: /Krennic Troopers/ }));
     expect(await within(myDecks()).findByText('2 not owned')).toBeInTheDocument();
 

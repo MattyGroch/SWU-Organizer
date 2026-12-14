@@ -198,16 +198,17 @@ export function cardsNeeded(
 /**
  * Copies you own that this deck can't use yet: held by another built deck, waiting for a home,
  * or a printing kept out of decks. `free` is what is pullable. For a deck that is not built;
- * leader, base and main deck only, like `cardsNeeded`.
+ * leader, base and main deck only, like `cardsNeeded`, unless `includeSideboard`.
  */
 export function cardsUnavailable(
   contents: DeckContents & { borrowed?: readonly PreconLoan[] },
   owned: OwnedLookup,
   free: OwnedLookup,
+  includeSideboard = false,
 ): number {
   let blocked = 0;
   const loaned = loanCounts(contents.borrowed);
-  for (const [key, count] of requiredCounts(contents, false)) {
+  for (const [key, count] of requiredCounts(contents, includeSideboard)) {
     const { setKey, baseNumber } = parseCardKey(key);
     const have = Math.min(count - (loaned.get(key) ?? 0), owned(setKey, baseNumber));
     if (have > 0) blocked += Math.max(0, have - free(setKey, baseNumber));

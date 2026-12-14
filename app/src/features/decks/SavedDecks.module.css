@@ -109,7 +109,7 @@
 
 .status {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 0 var(--space-2);
   align-items: baseline;
   color: var(--color-text-subtle);
@@ -147,14 +147,15 @@
   font-weight: 600;
 }
 
-/* The sideboard's own line under the main status: same colours, not bold. */
-.statusPart.sideLine {
-  flex-basis: 100%;
-  font-weight: 400;
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
 }
 
-.statusPart.sideLine::before {
-  content: none;
+.statusLabel {
+  color: var(--color-text-muted);
 }
 
 .statusLink {

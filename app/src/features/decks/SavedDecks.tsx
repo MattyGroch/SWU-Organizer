@@ -372,82 +372,102 @@ function boxColumn(
 }
 
 /**
- * Plain text, not pills: the section header already says built / ready / planned, so only
- * what it doesn't say is shown. Colour marks the one number that needs action.
+ * Two short lines, Mainboard and Sideboard, each with ❌ cards you don't own and ⚠️ cards
+ * you own but can't use (in another deck, the bulk box or a sealed precon). A built deck's
+ * missing cards fall into the same two. Nothing is shown for a line with nothing to flag.
  */
 function StatusText({
   deck,
   status,
   needed,
   unavailable,
+  sideNeeded,
+  sideUnavailable,
 }: {
   deck: SavedDeck;
   status: DeckStatus;
   needed: number;
   unavailable: number;
+  sideNeeded: number;
+  sideUnavailable: number;
 }) {
+  if (status.state === 'complete' && deck.precon) {
+    return (
+      <span className={styles.statusPart} data-tone="success">
+        complete
+      </span>
+    );
+  }
+  const main =
+    status.state === 'partial'
+      ? {
+          unowned: status.missingUnowned,
+          unavailable: status.missingOwned + status.missingInBulk + status.missingInPrecon,
+        }
+      : status.state === 'unbuilt'
+        ? { unowned: needed, unavailable }
+        : { unowned: 0, unavailable: 0 };
   return (
     <>
-      <MainStatus deck={deck} status={status} needed={needed} />
-      {status.state === 'unbuilt' && unavailable > 0 && (
+      <StatusLine
+        label="Mainboard"
+        unowned={main.unowned}
+        unavailable={main.unavailable}
+        hint={
+          status.state === 'partial'
+            ? 'Open the deck to see where the missing cards are.'
+            : 'Open the deck to see Available.'
+        }
+      />
+      <StatusLine
+        label="Sideboard"
+        unowned={sideNeeded}
+        unavailable={sideUnavailable}
+        hint="The deck can be built without these."
+      />
+    </>
+  );
+}
+
+function StatusLine({
+  label,
+  unowned,
+  unavailable,
+  hint,
+}: {
+  label: string;
+  unowned: number;
+  unavailable: number;
+  hint: string;
+}) {
+  if (unowned <= 0 && unavailable <= 0) return null;
+  return (
+    <span className={styles.statusLine}>
+      <span className={styles.statusLabel}>{label}:</span>
+      {unowned > 0 && (
+        <span
+          className={styles.statusPart}
+          data-tone="danger"
+          role="img"
+          aria-label={`${unowned} unowned`}
+          title={`${label}: ${unowned} unowned, copies the list has that you don't own. ${hint}`}
+        >
+          ❌ {unowned}
+        </span>
+      )}
+      {unavailable > 0 && (
         <span
           className={styles.statusPart}
           data-tone="warning"
           role="img"
           aria-label={`${unavailable} unavailable`}
-          title={`${unavailable} unavailable: cards you own that are in another built deck, or kept out of decks. Open the deck to see Available.`}
+          title={`${label}: ${unavailable} unavailable, cards you own that are in another built deck, the bulk box, a sealed precon, or kept out of decks. ${hint}`}
         >
           ⚠️ {unavailable}
         </span>
       )}
-    </>
+    </span>
   );
-}
-
-function MainStatus({
-  deck,
-  status,
-  needed,
-}: {
-  deck: SavedDeck;
-  status: DeckStatus;
-  needed: number;
-}) {
-  switch (status.state) {
-    case 'unbuilt':
-      // "All owned" is what the Ready to build section already says.
-      return needed > 0 ? (
-        <span
-          className={styles.statusPart}
-          data-tone="danger"
-          role="img"
-          aria-label={`${needed} unowned`}
-          title={`${needed} unowned: copies this deck lists that you don't own.`}
-        >
-          ❌ {needed}
-        </span>
-      ) : null;
-    case 'complete':
-      // Precons have no status sections, so they keep their label.
-      return deck.precon ? (
-        <span className={styles.statusPart} data-tone="success">
-          complete
-        </span>
-      ) : null;
-    case 'partial': {
-      const total =
-        status.missingOwned + status.missingInBulk + status.missingInPrecon + status.missingUnowned;
-      return (
-        <span
-          className={styles.statusPart}
-          data-tone={status.missingUnowned > 0 ? 'danger' : 'warning'}
-          title="Open the deck to see where the missing cards are."
-        >
-          {total} missing
-        </span>
-      );
-    }
-  }
 }
 
 function MissingBreakdown({ deck, status }: { deck: SavedDeck; status: DeckStatus }) {
@@ -686,6 +706,9 @@ function SavedDeckItem({
   const needed = cardsNeeded(deck, owned);
   const unavailable = deck.constructed ? 0 : cardsUnavailable(deck, owned, pullable);
   const sideNeeded = sideboardNeeded(deck, owned);
+  const sideUnavailable = deck.constructed
+    ? 0
+    : cardsUnavailable(deck, owned, pullable, true) - unavailable;
   const rows = expanded ? contentsToRows(deck, lookup, owned, preconTotals(library, deck.id)) : [];
   const panelId = `deck-${deck.id}`;
   const problems = useMemo(
@@ -816,18 +839,14 @@ function SavedDeckItem({
         )}
 
         <span className={styles.status}>
-          <StatusText deck={deck} status={status} needed={needed} unavailable={unavailable} />
-          {sideNeeded > 0 && (
-            <span
-              className={`${styles.statusPart} ${styles.sideLine}`}
-              data-tone="danger"
-              role="img"
-              aria-label={`${sideNeeded} unowned in the sideboard`}
-              title={`${sideNeeded} unowned in the sideboard: the deck can be built without them.`}
-            >
-              (SB) ❌ {sideNeeded}
-            </span>
-          )}
+          <StatusText
+            deck={deck}
+            status={status}
+            needed={needed}
+            unavailable={unavailable}
+            sideNeeded={sideNeeded}
+            sideUnavailable={sideUnavailable}
+          />
         </span>
 
         <span className={styles.flags}>
