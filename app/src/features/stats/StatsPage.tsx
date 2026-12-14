@@ -23,6 +23,7 @@ import { Loader } from '~/ui/Loader';
 import { SetBadge } from '~/ui/SetBadge';
 
 import { CollapsibleSection } from './CollapsibleSection';
+import { unledgeredPrecons } from '~/domain/preconLedger';
 import { DisplayCase } from './DisplayCase';
 import {
   collectionHighlights,
@@ -90,8 +91,10 @@ export function StatsPage({ entries, sets, precons = NO_PRECONS }: Props) {
     const grouped = new Map<SetKey, typeof rows>();
     for (const row of rows) grouped.set(row.setKey, [...(grouped.get(row.setKey) ?? []), row]);
     for (const [setKey, setRows] of grouped) bySet.set(setKey, indexOwnership(setRows));
-    return withPreconCards(bySet, precons, library.preconOwnership);
-  }, [rows, precons, library.preconOwnership]);
+    // A precon in the ledger is already in `rows`; only the older ones are added here.
+    const virtual = unledgeredPrecons(library);
+    return withPreconCards(bySet, precons, virtual);
+  }, [rows, precons, library]);
 
   // Every set counts toward the totals; the per-set bars follow the binder's shown sets.
   const allSets = useMemo(

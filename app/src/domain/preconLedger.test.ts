@@ -17,7 +17,14 @@ import {
   type DeckLibrary,
   type SavedDeck,
 } from './decks';
-import { firstNormalPrinting, planPreconBackfill, type FirstPrinting } from './preconLedger';
+import {
+  firstNormalPrinting,
+  planPreconBackfill,
+  planPreconTick,
+  planPreconUntick,
+  unledgeredPrecons,
+  type FirstPrinting,
+} from './preconLedger';
 import { parseDeckLibrary } from './decks';
 import type { PreconCatalogEntry } from './precons';
 
@@ -228,5 +235,73 @@ describe('with the shipped data', () => {
     const reread = parseDeckLibrary(JSON.stringify(result.library));
     expect(reread.customDecks.every((d) => d.inLedger === true)).toBe(true);
     expect(planPreconBackfill(reread, catalog, first, NOW).ownedAdds).toEqual([]);
+  });
+});
+
+describe('ticking and un-ticking one precon', () => {
+  it('a new tick adds the list and builds the deck', () => {
+    const tick = planPreconTick(
+      { customDecks: [deck('a')], preconOwnership: {} },
+      PRECON,
+      first,
+      NOW,
+    );
+    expect(tick.ownedAdds.reduce((n, a) => n + a.count, 0)).toBe(7);
+    expect(tick.library.preconOwnership[PRECON.key]).toBe(1);
+    expect(tick.library.customDecks.map((d) => d.id)).toEqual(['a', PRECON_ID]);
+    expect(tick.library.customDecks[1]).toMatchObject({ inLedger: true });
+  });
+
+  it('a complete precon can go, taking exactly its own copies out of the inventory', () => {
+    const ticked = planPreconTick({ customDecks: [], preconOwnership: {} }, PRECON, first, NOW);
+    const out = planPreconUntick(ticked.library, PRECON);
+    expect(out).toMatchObject({ ok: true });
+    if (!out.ok) return;
+    expect(out.removals).toEqual([
+      { setKey: 'SOR', base: 1, count: 1 },
+      { setKey: 'SOR', base: 19, count: 1 },
+      { setKey: 'SOR', base: 33, count: 3 },
+      { setKey: 'SOR', base: 50, count: 2 },
+    ]);
+    expect(out.library.customDecks).toEqual([]);
+    expect(out.library.preconOwnership[PRECON.key]).toBe(0);
+  });
+
+  it('an incomplete precon cannot go until its cards are back', () => {
+    const migrated = plan(lent()).library;
+    const out = planPreconUntick(migrated, PRECON);
+    expect(out).toEqual({
+      ok: false,
+      reason: 'Test Precon is incomplete: 2 cards are out in other decks. Put them back first.',
+    });
+  });
+
+  it('a precon holding other printings cannot go either', () => {
+    const ticked = planPreconTick({ customDecks: [], preconOwnership: {} }, PRECON, first, NOW);
+    const odd = {
+      ...ticked.library,
+      customDecks: ticked.library.customDecks.map((d) => ({
+        ...d,
+        pulledCards: d.pulledCards.map((r) =>
+          r.baseNumber === 19 ? { ...r, variants: { hyperspace: 1 } } : r,
+        ),
+      })),
+    };
+    expect(planPreconUntick(odd, PRECON)).toMatchObject({ ok: false });
+  });
+
+  it('a precon still counted the old way just stops being owned', () => {
+    const out = planPreconUntick(ticked(deck('b')), PRECON);
+    expect(out).toMatchObject({ ok: true, removals: [] });
+  });
+});
+
+describe('unledgeredPrecons', () => {
+  it('leaves out precons that are already in the inventory', () => {
+    const migrated = plan({
+      customDecks: [],
+      preconOwnership: { [PRECON.key]: 1, old: 1, none: 0 },
+    });
+    expect(unledgeredPrecons(migrated.library)).toEqual({ old: 1, none: 0 });
   });
 });

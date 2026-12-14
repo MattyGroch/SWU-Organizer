@@ -1,7 +1,8 @@
-import { lentFromPrecon, parseCardKey, requiredCounts } from './deckBuild';
+import { inBoxCounts, lentFromPrecon, parseCardKey, requiredCounts } from './deckBuild';
 import type { DeckCardRef } from './deckContents';
 import { withPrecons, type DeckLibrary, type SavedDeck } from './decks';
 import type { PreconCatalogEntry } from './precons';
+import type { Printing } from './catalog';
 import type { SetKey } from './types';
 
 /** Where a precon's copies of a card are filed in `owned`: its first Normal printing. */
@@ -140,4 +141,111 @@ export function planPreconBackfill(
     unresolved,
     extraCopies,
   };
+}
+
+/** Ticking one precon: the copies to add to `owned` and the library with it owned. */
+export type PreconTick = Pick<PreconBackfill, 'library' | 'ownedAdds' | 'unresolved'>;
+
+/**
+ * Buying a precon: it becomes owned as a real built deck, its whole list added to `owned`
+ * as Normal copies under each card's first printing. Nothing is lent out of a precon that
+ * was not owned a moment ago, so there is nothing else to settle.
+ */
+export function planPreconTick(
+  stored: DeckLibrary,
+  entry: PreconCatalogEntry,
+  firstPrinting: FirstPrinting,
+  now = new Date().toISOString(),
+): PreconTick {
+  const owned: DeckLibrary = {
+    ...stored,
+    preconOwnership: { ...stored.preconOwnership, [entry.key]: 1 },
+  };
+  const { library, ownedAdds, unresolved } = planPreconBackfill(owned, [entry], firstPrinting, now);
+  return { library, ownedAdds, unresolved };
+}
+
+export type PreconUntick =
+  | {
+      ok: true;
+      /** Copies to take back out of `owned`: the precon's own, which the tick added. */
+      removals: { setKey: SetKey; base: number; count: number }[];
+      library: DeckLibrary;
+    }
+  | { ok: false; reason: string };
+
+/**
+ * Selling or dropping a precon. A precon that is in the ledger can only go once it is
+ * complete again, with exactly its own Normal copies in its box: every copy lent out must
+ * come back first. Its cards then leave `owned`, and its deck goes. A precon still counted
+ * the old way (not in the ledger) just stops being owned, as before.
+ */
+export function planPreconUntick(stored: DeckLibrary, entry: PreconCatalogEntry): PreconUntick {
+  const id = `precon:${entry.key}`;
+  const keep = stored.customDecks.filter((d) => d.id !== id);
+  const gone: DeckLibrary = {
+    ...stored,
+    customDecks: keep,
+    preconOwnership: { ...stored.preconOwnership, [entry.key]: 0 },
+  };
+  const own = stored.customDecks.find((d) => d.id === id);
+  if (!own?.inLedger) return { ok: true, removals: [], library: gone };
+
+  const seen = withPrecons(stored, [entry]);
+  const deck = seen.customDecks.find((d) => d.id === id);
+  if (!deck) return { ok: true, removals: [], library: gone };
+  const list = requiredCounts(deck, true);
+  const box = inBoxCounts(deck, seen);
+  let missing = 0;
+  for (const [key, count] of list) missing += Math.max(0, count - (box.get(key) ?? 0));
+  if (missing > 0) {
+    const n = missing === 1 ? '1 card is' : `${missing} cards are`;
+    return {
+      ok: false,
+      reason: `${entry.label} is incomplete: ${n} out in other decks. Put them back first.`,
+    };
+  }
+  const exact = deck.pulledCards.every((ref) => {
+    const variants = ref.variants ?? { normal: ref.count };
+    return (
+      Object.entries(variants).every(([variant, n]) => variant === 'normal' || !n) &&
+      !Object.values(ref.fromBulk ?? {}).some(Boolean) &&
+      ref.count === (list.get(`${ref.setKey}:${ref.baseNumber}`) ?? 0)
+    );
+  });
+  if (!exact) {
+    return {
+      ok: false,
+      reason: `${entry.label} holds cards that aren't its own Normal copies. Take those out first.`,
+    };
+  }
+  return {
+    ok: true,
+    removals: [...list].map(([key, count]) => {
+      const { setKey, baseNumber } = parseCardKey(key);
+      return { setKey, base: baseNumber, count };
+    }),
+    library: gone,
+  };
+}
+
+/** `FirstPrinting` over loaded sets: each card's own number if Normal, else its first Normal. */
+export const firstPrintingFrom =
+  (
+    sets: ReadonlyMap<SetKey, { printingsByBase: ReadonlyMap<number, readonly Printing[]> }>,
+  ): FirstPrinting =>
+  (setKey, base) =>
+    firstNormalPrinting(base, sets.get(setKey)?.printingsByBase.get(base) ?? []);
+
+/**
+ * Precon ownership for the code that still adds a precon's cards on top of the inventory
+ * (Stats): only precons not yet in the ledger. A ledgered one is already in `owned`.
+ */
+export function unledgeredPrecons(library: DeckLibrary): Record<string, number> {
+  const ledgered = new Set(
+    library.customDecks.flatMap((deck) => (deck.inLedger && deck.precon ? [deck.precon] : [])),
+  );
+  return Object.fromEntries(
+    Object.entries(library.preconOwnership).filter(([key]) => !ledgered.has(key)),
+  );
 }

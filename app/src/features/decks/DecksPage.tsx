@@ -9,6 +9,8 @@ import type { DeckUpgrade } from '~/domain/deckUpgrades';
 import type { SavedDeck } from '~/domain/decks';
 import type { PreconCatalogEntry } from '~/domain/precons';
 import type { SetKey } from '~/domain/types';
+import { tickPrecons, untickPrecons } from '~/data/preconLedger';
+import { firstPrintingFrom } from '~/domain/preconLedger';
 import { useToast } from '~/ui/toastContext';
 
 import { DeckCheck } from './DeckCheck';
@@ -40,6 +42,17 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
 
   const { lookup, setOrder, owned, homes, unhoused, pullable, quotaOf, prestigePrices } =
     useDeckCollection(sets, binderOwnership, library);
+
+  /** Buying or dropping precons: the inventory and the deck library change together. */
+  async function setPreconsOwned(keys: readonly string[], owned: boolean) {
+    const entries = precons.filter((p) => keys.includes(p.key));
+    const result = owned
+      ? await tickPrecons(entries, firstPrintingFrom(sets))
+      : await untickPrecons(entries);
+    if (result.refused.length > 0) {
+      showToast({ tone: 'info', message: result.refused.map((r) => r.reason).join(' ') });
+    }
+  }
 
   function onDelete(deck: SavedDeck, index: number) {
     void deckLibrary.deleteDeck(deck.id);
@@ -155,8 +168,8 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
         <PreconList
           precons={precons}
           ownership={library.preconOwnership}
-          onToggle={(key) => void deckLibrary.togglePrecon(key)}
-          onSetOwned={(keys, value) => void deckLibrary.setPreconsOwned(keys, value)}
+          onToggle={(key) => void setPreconsOwned([key], (library.preconOwnership[key] ?? 0) <= 0)}
+          onSetOwned={(keys, value) => void setPreconsOwned(keys, value)}
           onClose={() => setManagingPrecons(false)}
         />
       )}
