@@ -41,6 +41,8 @@ import { DECK_GROUPS, groupDecks, type DeckGroupKey } from './deckGroups';
 import {
   cardsNeeded,
   sideboardNeeded,
+  availableCounts,
+  cardsUnavailable,
   contentsToRows,
   deckAspects,
   deckLegalityErrors,
@@ -150,7 +152,9 @@ export function SavedDecks({
   );
   const statusOf = (deck: SavedDeck) => deckStatus(deck, library, homes, unhoused);
   const neededOf = (deck: SavedDeck) => cardsNeeded(deck, owned);
-  const groups = groupDecks(decks, statusOf, neededOf);
+  const unavailableOf = (deck: SavedDeck) =>
+    deck.constructed ? 0 : cardsUnavailable(deck, owned, pullable);
+  const groups = groupDecks(decks, statusOf, neededOf, unavailableOf);
   const mine = decks.filter((deck) => !deck.precon);
   const precons = decks.filter((deck) => deck.precon);
 
@@ -375,22 +379,53 @@ function StatusText({
   deck,
   status,
   needed,
+  unavailable,
   sideNeeded,
 }: {
   deck: SavedDeck;
   status: DeckStatus;
   needed: number;
+  unavailable: number;
   sideNeeded: number;
 }) {
+  // A precon's "complete" stands alone; everything else is an MB line and an SB line,
+  // each shown only when it has something to say.
+  if (deck.precon && status.state === 'complete') {
+    return <MainStatus deck={deck} status={status} needed={needed} />;
+  }
+  const mainLine =
+    status.state === 'partial' || needed > 0 || (status.state === 'unbuilt' && unavailable > 0);
   return (
     <>
-      <MainStatus deck={deck} status={status} needed={needed} />
+      {mainLine && (
+        <span className={styles.statusLine}>
+          <span className={styles.statusTag} title="Mainboard: leader, base and main deck">
+            MB
+          </span>
+          <MainStatus deck={deck} status={status} needed={needed} />
+          {status.state === 'unbuilt' && unavailable > 0 && (
+            <span
+              className={styles.statusPart}
+              data-tone="warning"
+              title="Cards you own that are in another built deck, or kept out of decks. Open the deck to see Available."
+            >
+              {unavailable} unavailable
+            </span>
+          )}
+        </span>
+      )}
       {sideNeeded > 0 && (
-        <span
-          className={styles.statusPart}
-          title="Sideboard cards you don't own yet. The deck can be built without them."
-        >
-          sideboard: need {sideNeeded}
+        <span className={styles.statusLine}>
+          <span className={styles.statusTag} title="Sideboard">
+            SB
+          </span>
+          <span
+            className={styles.statusPart}
+            data-tone="muted"
+            title="Sideboard cards you don't own yet. The deck can be built without them."
+          >
+            {sideNeeded} unowned
+          </span>
         </span>
       )}
     </>
@@ -410,8 +445,12 @@ function MainStatus({
     case 'unbuilt':
       // "All owned" is what the Ready to build section already says.
       return needed > 0 ? (
-        <span className={styles.statusPart} data-tone="warning">
-          need {needed} to buy
+        <span
+          className={styles.statusPart}
+          data-tone="danger"
+          title="Copies this deck lists that you don't own."
+        >
+          {needed} unowned
         </span>
       ) : null;
     case 'complete':
@@ -671,6 +710,7 @@ function SavedDeckItem({
   const [showPrintings, setShowPrintings] = useState(false);
 
   const needed = cardsNeeded(deck, owned);
+  const unavailable = deck.constructed ? 0 : cardsUnavailable(deck, owned, pullable);
   const sideNeeded = sideboardNeeded(deck, owned);
   const rows = expanded ? contentsToRows(deck, lookup, owned, preconTotals(library, deck.id)) : [];
   const panelId = `deck-${deck.id}`;
@@ -802,7 +842,16 @@ function SavedDeckItem({
         )}
 
         <span className={styles.status}>
-          <StatusText deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />
+          <StatusText
+            deck={deck}
+            status={status}
+            needed={needed}
+            unavailable={unavailable}
+            sideNeeded={sideNeeded}
+          />
+        </span>
+
+        <span className={styles.flags}>
           {deck.constructed && deck.pulledCards.length > 0 && (
             <button
               type="button"
@@ -1032,6 +1081,9 @@ function SavedDeckItem({
           <DeckRowsTable
             rows={rows}
             label={`${deck.name} cards`}
+            available={
+              deck.precon ? undefined : availableCounts(rows, pullable, inBoxCounts(deck, library))
+            }
             box={
               deck.constructed ? boxColumn(deck, library, rows, pullable, onAdjustBox) : undefined
             }

@@ -37,4 +37,17 @@ describe('groupDecks', () => {
     expect(groups.ready.map((d) => d.id)).toEqual(['c']);
     expect(groups.planned.map((d) => d.id)).toEqual(['d']);
   });
+
+  it('keeps a fully owned deck out of Ready when some cards are in another deck', () => {
+    const decks = [deck('a'), deck('b'), deck('c')];
+    const groups = groupDecks(
+      decks,
+      () => ({ state: 'unbuilt' }),
+      (d) => (d.id === 'c' ? 2 : 0),
+      (d) => (d.id === 'b' || d.id === 'c' ? 1 : 0),
+    );
+    expect(groups.ready.map((d) => d.id)).toEqual(['a']);
+    expect(groups.blocked.map((d) => d.id)).toEqual(['b']);
+    expect(groups.planned.map((d) => d.id)).toEqual(['c']);
+  });
 });

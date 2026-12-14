@@ -159,6 +159,27 @@ export function contentsToRows(
   return rows;
 }
 
+/**
+ * Per row (aligned with `rows`): copies of the card this deck could use right now, in the
+ * binder or bulk box and not held by another built deck, plus any already in this deck's own
+ * box. "Have" counts the whole collection; this is the part that is actually free. A card
+ * listed twice (main deck and sideboard) shares its copies, rows taking them in order.
+ */
+export function availableCounts(
+  rows: ReadonlyArray<Pick<DeckRowWithNeed, 'setKey' | 'baseNumber' | 'count'>>,
+  free: OwnedLookup,
+  inBox: ReadonlyMap<string, number>,
+): number[] {
+  const claimed = new Map<string, number>();
+  return rows.map((row) => {
+    const key = cardKey(row.setKey, row.baseNumber);
+    const total = free(row.setKey, row.baseNumber) + (inBox.get(key) ?? 0);
+    const here = Math.max(0, total - (claimed.get(key) ?? 0));
+    claimed.set(key, (claimed.get(key) ?? 0) + Math.min(row.count, here));
+    return here;
+  });
+}
+
 /** Copies to buy before the deck can be built — leader, base and main deck, not sideboard. */
 export function cardsNeeded(
   contents: DeckContents & { borrowed?: readonly PreconLoan[] },
@@ -172,6 +193,26 @@ export function cardsNeeded(
     needed += Math.max(0, count - owned(setKey, baseNumber) - (loaned.get(key) ?? 0));
   }
   return needed;
+}
+
+/**
+ * Copies you own that this deck can't use yet: held by another built deck, waiting for a home,
+ * or a printing kept out of decks. `free` is what is pullable. For a deck that is not built;
+ * leader, base and main deck only, like `cardsNeeded`.
+ */
+export function cardsUnavailable(
+  contents: DeckContents & { borrowed?: readonly PreconLoan[] },
+  owned: OwnedLookup,
+  free: OwnedLookup,
+): number {
+  let blocked = 0;
+  const loaned = loanCounts(contents.borrowed);
+  for (const [key, count] of requiredCounts(contents, false)) {
+    const { setKey, baseNumber } = parseCardKey(key);
+    const have = Math.min(count - (loaned.get(key) ?? 0), owned(setKey, baseNumber));
+    if (have > 0) blocked += Math.max(0, have - free(setKey, baseNumber));
+  }
+  return blocked;
 }
 
 /** Copies of sideboard cards still to buy: not needed to build, but the table lists them. */

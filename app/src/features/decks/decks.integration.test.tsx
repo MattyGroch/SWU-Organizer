@@ -173,7 +173,7 @@ describe('decks tab, end to end', () => {
     const item = within(myDecks()).getByRole('listitem');
     expect(within(item).getByRole('button', { name: /Krennic Troopers/ })).toBeInTheDocument();
     // 3 Death Troopers wanted, 1 owned.
-    expect(within(item).getByText('need 2 to buy')).toBeInTheDocument();
+    expect(within(item).getByText('2 unowned')).toBeInTheDocument();
     // The fixture is Spark of Rebellion cards, which have rotated out of Premier, so auto-detect
     // saves it as Eternal, where every card is legal. It is still flagged, with the reason in the
     // tooltip: the list is far short of 50 cards.
@@ -365,8 +365,13 @@ describe('decks tab, end to end', () => {
       }),
     });
 
-    const krennic = await within(myDecks()).findAllByRole('listitem');
-    await user.click(within(krennic[0]!).getByRole('button', { name: 'Construct' }));
+    await within(myDecks()).findAllByRole('listitem');
+    // Fully owned, but two troopers are in the other deck: not "Ready to build".
+    await waitFor(() =>
+      expect(deckItem().closest('[data-group]')).toHaveAttribute('data-group', 'blocked'),
+    );
+    expect(within(deckItem()).getByText('2 unavailable')).toBeInTheDocument();
+    await user.click(within(deckItem()).getByRole('button', { name: 'Construct' }));
     const dialog = screen.getByRole('dialog', { name: /Construct: Krennic Troopers/ });
 
     // Binder supplies leader, base and the one free trooper; deck A holds the other two.

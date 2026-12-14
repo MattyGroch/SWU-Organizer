@@ -82,7 +82,7 @@
 @media (min-width: 760px) {
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 17rem) 11rem;
+    grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 13rem) 9rem 11rem;
     gap: var(--space-3);
   }
 
@@ -108,6 +108,15 @@
 }
 
 .status {
+  display: flex;
+  flex-direction: column;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-sm);
+}
+
+.flags {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
@@ -136,6 +145,27 @@
 .statusPart[data-tone='danger'] {
   color: var(--color-danger-fg);
   font-weight: 600;
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+}
+
+/* MB / SB: a fixed-width key so the counts start in the same place on both lines. */
+.statusTag {
+  min-width: 2.25ch;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: help;
+}
+
+.statusPart[data-tone='muted'] {
+  color: var(--color-text-subtle);
 }
 
 .statusLink {

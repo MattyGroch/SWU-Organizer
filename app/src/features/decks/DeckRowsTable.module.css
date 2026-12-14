@@ -34,7 +34,13 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+/* Copies you don't own. */
 .table tr[data-short='true'] td {
+  color: var(--color-danger-fg);
+}
+
+/* Owned, but fewer free copies than the deck wants: in another deck or kept out of decks. */
+.table tr[data-blocked='true'] td {
   color: var(--color-warning-fg);
 }
 
