@@ -117,6 +117,17 @@ describe('deckUpgrades', () => {
 });
 
 describe('libraryUpgrades across decks', () => {
+  it('never flags an owned precon, nor lists it as competing for a copy', () => {
+    const precon = { ...deck('p', [ref(33, 3, { normal: 3 })]), precon: 'sor-test' };
+    const mine = deck('a', [ref(33, 3, { normal: 3 })]);
+    const homes = owning({ 33: { normal: 6, prestige: 1 } });
+    const found = libraryUpgrades(library(precon, mine), homes);
+    expect(found.has('p')).toBe(false);
+    expect(found.get('a')).toEqual([
+      { setKey: 'SOR', baseNumber: 33, from: 'normal', to: 'prestige', count: 1 },
+    ]);
+  });
+
   it('flags every deck that could use a shared binder copy', () => {
     // Two built decks, three Normals each; one Prestige sits in the binder.
     const a = deck('a', [ref(33, 3, { normal: 3 })]);

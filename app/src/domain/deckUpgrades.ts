@@ -17,7 +17,7 @@ import type { SetKey } from './types';
  *
  * Every deck that could use a binder copy is flagged, so you choose which deck gets it. A
  * swap done for one deck takes the copy out of the pocket, and the other flags clear on
- * their own. Each swap notes the other decks it is shared with (`alsoFor`).
+ * their own. Owned precons are never flagged. Each swap notes the other decks it is shared with (`alsoFor`).
  */
 
 export type DeckUpgrade = {
@@ -59,6 +59,8 @@ export function libraryUpgrades(
 
   const byDeck = new Map<string, DeckUpgrade[]>();
   for (const deck of library.customDecks) {
+    // A precon stays as it came in the box: no bling potential, and it isn't offered a swap.
+    if (deck.precon) continue;
     const held = holdings.get(deck.id);
     if (!held) continue;
     const found: DeckUpgrade[] = [];
