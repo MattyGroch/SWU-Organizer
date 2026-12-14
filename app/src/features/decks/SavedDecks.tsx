@@ -425,8 +425,12 @@ function MainStatus({
     case 'unbuilt':
       // "All owned" is what the Ready to build section already says.
       return needed > 0 ? (
-        <span className={styles.statusPart} data-tone="warning">
-          need {needed} to buy
+        <span
+          className={styles.statusPart}
+          data-tone="danger"
+          title="Copies this deck lists that you don't own."
+        >
+          {needed} unowned
         </span>
       ) : null;
     case 'complete':

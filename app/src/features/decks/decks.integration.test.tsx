@@ -173,7 +173,7 @@ describe('decks tab, end to end', () => {
     const item = within(myDecks()).getByRole('listitem');
     expect(within(item).getByRole('button', { name: /Krennic Troopers/ })).toBeInTheDocument();
     // 3 Death Troopers wanted, 1 owned.
-    expect(within(item).getByText('need 2 to buy')).toBeInTheDocument();
+    expect(within(item).getByText('2 unowned')).toBeInTheDocument();
     // The fixture is Spark of Rebellion cards, which have rotated out of Premier, so auto-detect
     // saves it as Eternal, where every card is legal. It is still flagged, with the reason in the
     // tooltip: the list is far short of 50 cards.
