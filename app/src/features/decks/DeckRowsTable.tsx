@@ -131,6 +131,11 @@ export function DeckRowsTable({ rows, label, box, available }: Props) {
                 )}
                 <tr
                   data-short={row.needed > 0}
+                  data-blocked={
+                    available && row.needed === 0 && (available[index] ?? 0) < row.count
+                      ? true
+                      : undefined
+                  }
                   data-box-short={box ? (box.counts[index] ?? 0) < row.count : undefined}
                 >
                   <td className={`${styles.role} ${styles.wideOnly}`}>{ROLE_LABEL[row.role]}</td>
@@ -194,10 +199,7 @@ export function DeckRowsTable({ rows, label, box, available }: Props) {
                     ) : null}
                   </td>
                   {available && (
-                    <td
-                      className={`${styles.numeric} ${styles.wideWithBox}`}
-                      data-short={(available[index] ?? 0) < row.count || undefined}
-                    >
+                    <td className={`${styles.numeric} ${styles.wideWithBox}`}>
                       {available[index] ?? 0}
                     </td>
                   )}
