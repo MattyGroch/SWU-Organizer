@@ -813,6 +813,18 @@ function SavedDeckItem({
 
         <span className={styles.status}>
           <StatusText deck={deck} status={status} needed={needed} unavailable={unavailable} />
+          {sideNeeded > 0 && (
+            <span
+              className={`${styles.statusPart} ${styles.sideLine}`}
+              data-tone="danger"
+              title="Sideboard cards you don't own yet. The deck can be built without them."
+            >
+              (SB) {sideNeeded} unowned
+            </span>
+          )}
+        </span>
+
+        <span className={styles.flags}>
           {deck.constructed && deck.pulledCards.length > 0 && (
             <button
               type="button"
@@ -854,15 +866,6 @@ function SavedDeckItem({
             >
               💎 {upgradeCount(upgrades)}
             </button>
-          )}
-          {sideNeeded > 0 && (
-            <span
-              className={`${styles.statusPart} ${styles.sideLine}`}
-              data-tone="danger"
-              title="Sideboard cards you don't own yet. The deck can be built without them."
-            >
-              (SB) {sideNeeded} unowned
-            </span>
           )}
         </span>
 
