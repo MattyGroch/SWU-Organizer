@@ -395,11 +395,17 @@ function StatusText({
   }
   const mainLine =
     status.state === 'partial' || needed > 0 || (status.state === 'unbuilt' && unavailable > 0);
+  // With one line the MB / SB key says nothing, so phones hide it.
+  const solo = !(mainLine && sideNeeded > 0);
   return (
     <>
       {mainLine && (
         <span className={styles.statusLine}>
-          <span className={styles.statusTag} title="Mainboard: leader, base and main deck">
+          <span
+            className={styles.statusTag}
+            data-solo={solo}
+            title="Mainboard: leader, base and main deck"
+          >
             MB
           </span>
           <MainStatus deck={deck} status={status} needed={needed} />
@@ -416,7 +422,7 @@ function StatusText({
       )}
       {sideNeeded > 0 && (
         <span className={styles.statusLine}>
-          <span className={styles.statusTag} title="Sideboard">
+          <span className={styles.statusTag} data-solo={solo} title="Sideboard">
             SB
           </span>
           <span
@@ -803,59 +809,61 @@ function SavedDeckItem({
           </button>
         )}
 
-        {deck.precon ? (
-          // A sealed precon cannot be edited, so rotation simply moves it to Eternal.
-          <span
-            className={styles.format}
-            title={
-              hasNonLegalCards(deck, lookup)
-                ? 'Its cards have rotated out of Premier, so it plays as Eternal.'
-                : undefined
-            }
-          >
-            {hasNonLegalCards(deck, lookup) ? 'Eternal' : formatLabel(deck)}
-          </span>
-        ) : (
-          <span className={styles.format}>
-            {formatLabel(deck)}
-            {notLegalText && (
-              <span
-                className={styles.nonLegal}
-                role="img"
-                aria-label={notLegalText}
-                title={notLegalText}
-              >
-                {' ⚠'}
-              </span>
-            )}
-            {rotationText && (
-              <span
-                className={styles.rotating}
-                role="img"
-                aria-label={rotationText}
-                title={rotationText}
-              >
-                {' ⏳'}
-              </span>
-            )}
-          </span>
-        )}
+        <div className={styles.meta}>
+          {deck.precon ? (
+            // A sealed precon cannot be edited, so rotation simply moves it to Eternal.
+            <span
+              className={styles.format}
+              title={
+                hasNonLegalCards(deck, lookup)
+                  ? 'Its cards have rotated out of Premier, so it plays as Eternal.'
+                  : undefined
+              }
+            >
+              {hasNonLegalCards(deck, lookup) ? 'Eternal' : formatLabel(deck)}
+            </span>
+          ) : (
+            <span className={styles.format}>
+              {formatLabel(deck)}
+              {notLegalText && (
+                <span
+                  className={styles.nonLegal}
+                  role="img"
+                  aria-label={notLegalText}
+                  title={notLegalText}
+                >
+                  {' ⚠'}
+                </span>
+              )}
+              {rotationText && (
+                <span
+                  className={styles.rotating}
+                  role="img"
+                  aria-label={rotationText}
+                  title={rotationText}
+                >
+                  {' ⏳'}
+                </span>
+              )}
+            </span>
+          )}
 
-        <span className={styles.status}>
-          <StatusText
-            deck={deck}
-            status={status}
-            needed={needed}
-            unavailable={unavailable}
-            sideNeeded={sideNeeded}
-          />
-        </span>
+          <span className={styles.status}>
+            <StatusText
+              deck={deck}
+              status={status}
+              needed={needed}
+              unavailable={unavailable}
+              sideNeeded={sideNeeded}
+            />
+          </span>
+        </div>
 
         <span className={styles.flags}>
           {deck.constructed && deck.pulledCards.length > 0 && (
             <button
               type="button"
-              className={styles.statusLink}
+              className={`${styles.statusLink} ${styles.printingsInfo}`}
               aria-label="Show printings in this deck"
               title="Which printing of each card is in this deck"
               onClick={() => setShowPrintings(true)}
@@ -947,6 +955,15 @@ function SavedDeckItem({
               >
                 Edit
               </Link>
+            )}
+            {deck.constructed && deck.pulledCards.length > 0 && (
+              <button
+                type="button"
+                className={styles.printingsItem}
+                onClick={() => setShowPrintings(true)}
+              >
+                Printings
+              </button>
             )}
             {status.state !== 'complete' && (
               <button type="button" onClick={() => void copyMissing()}>

@@ -500,3 +500,162 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
+
+/* The format and status share one block: a desktop grid cell each, one line on phones. */
+.meta {
+  display: contents;
+}
+
+@media (min-width: 761px) {
+  .printingsItem {
+    display: none;
+  }
+}
+
+/*
+ * Phones: every row has the same shape, whatever a deck says about itself.
+ *   name ........................ ⋯
+ *   status chip · format ... action
+ *   flags (only when there are any)
+ */
+@media (max-width: 760px) {
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name menu'
+      'meta act'
+      'flags flags';
+    gap: var(--space-1) var(--space-2);
+    align-items: center;
+    padding: var(--space-2) var(--space-1);
+  }
+
+  .row > .name,
+  .row > .rename {
+    grid-area: name;
+    min-width: 0;
+    align-items: flex-start;
+  }
+
+  .aspectSlot {
+    min-width: 0;
+    margin-top: 0.1em;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: meta;
+    gap: var(--space-1) var(--space-2);
+    align-items: center;
+    /* Lines the chip up under the name, past the chevron. */
+    padding-left: 1.4em;
+    min-width: 0;
+  }
+
+  /* Status leads, the format trails. */
+  .meta > .status {
+    order: -1;
+  }
+
+  .status {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .statusLine {
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .statusTag[data-solo='true'] {
+    display: none;
+  }
+
+  /* The count that needs action becomes a chip; everything else stays plain text. */
+  .statusPart[data-tone='warning'],
+  .statusPart[data-tone='danger'],
+  .statusPart[data-tone='success'] {
+    padding: 1px var(--space-2);
+    border-radius: 999px;
+    font-size: var(--font-size-sm);
+  }
+
+  .statusPart[data-tone='warning'] {
+    background: var(--color-warning-bg);
+  }
+
+  .statusPart[data-tone='danger'] {
+    background: var(--color-danger-bg);
+  }
+
+  .statusPart[data-tone='success'] {
+    background: var(--color-success-bg);
+  }
+
+  /* No dot between chips. */
+  .statusPart + .statusPart::before {
+    content: none;
+  }
+
+  .flags {
+    grid-area: flags;
+    padding-left: 1.4em;
+    font-size: var(--font-size-xs);
+  }
+
+  .flags:empty {
+    display: none;
+  }
+
+  .printingsInfo {
+    display: none;
+  }
+
+  /* The buttons join the grid directly: the action under the menu, the menu top right. */
+  .actions {
+    display: contents;
+  }
+
+  .actions > details {
+    grid-area: menu;
+    align-self: start;
+  }
+
+  .actions > button {
+    grid-area: act;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  /* Group headers: title and count on one line, the hint on a muted line of its own. */
+  .groupHeader {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 0 var(--space-2);
+    align-items: baseline;
+  }
+
+  .groupHeader .groupHint {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .group {
+    padding-left: var(--space-2);
+    border-left: 3px solid var(--color-border-strong);
+  }
+
+  .group[data-group='built'] {
+    border-left-color: var(--color-success);
+  }
+
+  .group[data-group='attention'] {
+    border-left-color: var(--color-warning);
+  }
+
+  .group[data-group='ready'] {
+    border-left-color: var(--color-accent);
+  }
+}
