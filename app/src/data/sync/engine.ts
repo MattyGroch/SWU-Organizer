@@ -40,8 +40,12 @@ export type BroadcastPort<T> = {
   onMessage: (handler: (payload: BroadcastPayload<T>) => void) => () => void;
 };
 
-/** The data format this build reads and writes; the server can require it of writers. */
-export const SYNC_SCHEMA = 4;
+/**
+ * The data format this build reads and writes; the server can require it of writers.
+ * 5: owned precons are real inventory (their cards in `owned`, the deck marked `inLedger`),
+ * so a build that still counts a precon's cards a second time must not write back.
+ */
+export const SYNC_SCHEMA = 5;
 
 export type SyncEngineOptions<T> = {
   /** Namespaces the persisted state key and the broadcast channel. */
