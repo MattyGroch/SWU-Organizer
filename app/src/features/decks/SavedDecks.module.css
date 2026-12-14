@@ -109,7 +109,7 @@
 
 .status {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 0 var(--space-2);
   align-items: baseline;
   color: var(--color-text-subtle);
@@ -147,14 +147,25 @@
   font-weight: 600;
 }
 
-/* The sideboard's own line under the main status: same colours, not bold. */
-.statusPart.sideLine {
-  flex-basis: 100%;
-  font-weight: 400;
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
 }
 
-.statusPart.sideLine::before {
-  content: none;
+/* MB / SB: a fixed-width key so the counts start in the same place on both lines. */
+.statusTag {
+  min-width: 2.25ch;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: help;
+}
+
+.statusPart[data-tone='muted'] {
+  color: var(--color-text-subtle);
 }
 
 .statusLink {

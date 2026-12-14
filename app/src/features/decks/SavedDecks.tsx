@@ -380,22 +380,52 @@ function StatusText({
   status,
   needed,
   unavailable,
+  sideNeeded,
 }: {
   deck: SavedDeck;
   status: DeckStatus;
   needed: number;
   unavailable: number;
+  sideNeeded: number;
 }) {
+  // A precon's "complete" stands alone; everything else is an MB line and an SB line,
+  // each shown only when it has something to say.
+  if (deck.precon && status.state === 'complete') {
+    return <MainStatus deck={deck} status={status} needed={needed} />;
+  }
+  const mainLine =
+    status.state === 'partial' || needed > 0 || (status.state === 'unbuilt' && unavailable > 0);
   return (
     <>
-      <MainStatus deck={deck} status={status} needed={needed} />
-      {status.state === 'unbuilt' && unavailable > 0 && (
-        <span
-          className={styles.statusPart}
-          data-tone="warning"
-          title="Cards you own that are in another built deck, or kept out of decks. Open the deck to see Available."
-        >
-          {unavailable} unavailable
+      {mainLine && (
+        <span className={styles.statusLine}>
+          <span className={styles.statusTag} title="Mainboard: leader, base and main deck">
+            MB
+          </span>
+          <MainStatus deck={deck} status={status} needed={needed} />
+          {status.state === 'unbuilt' && unavailable > 0 && (
+            <span
+              className={styles.statusPart}
+              data-tone="warning"
+              title="Cards you own that are in another built deck, or kept out of decks. Open the deck to see Available."
+            >
+              {unavailable} unavailable
+            </span>
+          )}
+        </span>
+      )}
+      {sideNeeded > 0 && (
+        <span className={styles.statusLine}>
+          <span className={styles.statusTag} title="Sideboard">
+            SB
+          </span>
+          <span
+            className={styles.statusPart}
+            data-tone="muted"
+            title="Sideboard cards you don't own yet. The deck can be built without them."
+          >
+            {sideNeeded} unowned
+          </span>
         </span>
       )}
     </>
@@ -812,16 +842,13 @@ function SavedDeckItem({
         )}
 
         <span className={styles.status}>
-          <StatusText deck={deck} status={status} needed={needed} unavailable={unavailable} />
-          {sideNeeded > 0 && (
-            <span
-              className={`${styles.statusPart} ${styles.sideLine}`}
-              data-tone="danger"
-              title="Sideboard cards you don't own yet. The deck can be built without them."
-            >
-              (SB) {sideNeeded} unowned
-            </span>
-          )}
+          <StatusText
+            deck={deck}
+            status={status}
+            needed={needed}
+            unavailable={unavailable}
+            sideNeeded={sideNeeded}
+          />
         </span>
 
         <span className={styles.flags}>
