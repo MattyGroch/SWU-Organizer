@@ -26,25 +26,25 @@ import {
   type DeckLookupSet,
   type DeckRowWithNeed,
 } from '~/domain/decklist';
-import type { DeckLibrary, SavedDeck } from '~/domain/decks';
+import { deckFormat, type DeckLibrary, type SavedDeck } from '~/domain/decks';
 import type { SetKey } from '~/domain/types';
 import { formatUsd } from '~/ui/format';
 import { useToast } from '~/ui/toastContext';
 
-import { AspectIcons } from '../binder/AspectIcons';
 import { useOrphans } from '../intake/useIntake';
 
+import { DeckBanner, DeckThumbs, type PrintingsOf } from './DeckBanner';
 import { DeckPrintingsDialog } from './DeckPrintingsDialog';
 import { DeckMenu } from './DeckMenu';
+import { useIsPhone } from './useIsPhone';
 import { DeckRowsTable, type BoxColumn } from './DeckRowsTable';
-import { DECK_GROUPS, groupDecks, type DeckGroupKey } from './deckGroups';
+import { DECK_GROUPS, groupOf, groupDecks, type DeckGroupKey } from './deckGroups';
 import {
   cardsNeeded,
   sideboardNeeded,
   availableCounts,
   cardsUnavailable,
   contentsToRows,
-  deckAspects,
   deckLegalityErrors,
   formatLabel,
   deckRotationNotice,
@@ -60,6 +60,8 @@ type Props = {
   library: DeckLibrary;
   loading: boolean;
   lookup: Map<SetKey, DeckLookupSet>;
+  /** A card's printings, for finding its art. */
+  printingsOf: PrintingsOf;
   /** Everything owned — binder, bulk box and built decks alike. */
   owned: OwnedLookup;
   /** The same, per home and printing. */
@@ -92,12 +94,18 @@ export type DecksView = 'decks' | 'precons';
 
 const CLOSED_KEY = 'swu.decks.closedGroups';
 
+/** A device that has never toggled a section starts with only "Built" open. */
+const DEFAULT_CLOSED: DeckGroupKey[] = DECK_GROUPS.map(({ key }) => key).filter(
+  (key) => key !== 'built',
+);
+
 function readClosed(): DeckGroupKey[] {
   try {
     const raw = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? 'null') as unknown;
-    return Array.isArray(raw) ? (raw as DeckGroupKey[]) : [];
+    // Any saved list, even an empty one, is a choice made on this device: keep it.
+    return Array.isArray(raw) ? (raw as DeckGroupKey[]) : DEFAULT_CLOSED;
   } catch {
-    return [];
+    return DEFAULT_CLOSED;
   }
 }
 
@@ -115,6 +123,7 @@ export function SavedDecks({
   library,
   loading,
   lookup,
+  printingsOf,
   owned,
   homes,
   unhoused,
@@ -160,6 +169,22 @@ export function SavedDecks({
 
   // A deck that changes section (built, deconstructed, a card lost) opens the one it lands
   // in, so it never vanishes into a collapsed list. This is not remembered.
+  //
+  // Decks also shuffle between sections while the catalog and the collection finish loading.
+  // That is not something you did, and opening sections for it would undo the layout you
+  // saved (or the default), so the rule only applies once you have tapped or typed.
+  const touched = useRef(false);
+  useEffect(() => {
+    const mark = () => {
+      touched.current = true;
+    };
+    window.addEventListener('pointerdown', mark, { capture: true, once: true });
+    window.addEventListener('keydown', mark, { capture: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', mark, { capture: true });
+      window.removeEventListener('keydown', mark, { capture: true });
+    };
+  }, []);
   const lastGroup = useRef<Map<string, DeckGroupKey> | null>(null);
   const placement = DECK_GROUPS.flatMap(({ key }) =>
     groups[key].map((deck) => [deck.id, key] as const),
@@ -169,7 +194,7 @@ export function SavedDecks({
     const now = new Map(placement);
     const before = lastGroup.current;
     lastGroup.current = now;
-    if (!before) return;
+    if (!before || !touched.current) return;
     const landed = new Set<DeckGroupKey>();
     for (const [id, key] of now) if (before.has(id) && before.get(id) !== key) landed.add(key);
     if (landed.size > 0) setClosed((prev) => prev.filter((key) => !landed.has(key)));
@@ -201,6 +226,7 @@ export function SavedDecks({
         holdings={holdings.get(deck.id)}
         homes={homes}
         lookup={lookup}
+        printingsOf={printingsOf}
         owned={owned}
         pullable={pullable}
         expanded={expandedId === deck.id}
@@ -326,6 +352,7 @@ type ItemProps = {
   holdings: Map<string, Homes> | undefined;
   homes: HomeLookup;
   lookup: Map<SetKey, DeckLookupSet>;
+  printingsOf: PrintingsOf;
   owned: OwnedLookup;
   pullable: OwnedLookup;
   expanded: boolean;
@@ -395,11 +422,17 @@ function StatusText({
   }
   const mainLine =
     status.state === 'partial' || needed > 0 || (status.state === 'unbuilt' && unavailable > 0);
+  // With one line the MB / SB key says nothing, so phones hide it.
+  const solo = !(mainLine && sideNeeded > 0);
   return (
     <>
       {mainLine && (
         <span className={styles.statusLine}>
-          <span className={styles.statusTag} title="Mainboard: leader, base and main deck">
+          <span
+            className={styles.statusTag}
+            data-solo={solo}
+            title="Mainboard: leader, base and main deck"
+          >
             MB
           </span>
           <MainStatus deck={deck} status={status} needed={needed} />
@@ -416,7 +449,7 @@ function StatusText({
       )}
       {sideNeeded > 0 && (
         <span className={styles.statusLine}>
-          <span className={styles.statusTag} title="Sideboard">
+          <span className={styles.statusTag} data-solo={solo} title="Sideboard">
             SB
           </span>
           <span
@@ -691,6 +724,7 @@ function SavedDeckItem({
   holdings,
   homes,
   lookup,
+  printingsOf,
   owned,
   pullable,
   expanded,
@@ -706,6 +740,7 @@ function SavedDeckItem({
 }: ItemProps) {
   const showToast = useToast();
   const [renaming, setRenaming] = useState(false);
+  const phone = useIsPhone();
   const [nameDraft, setNameDraft] = useState(deck.name);
   const [showPrintings, setShowPrintings] = useState(false);
 
@@ -766,9 +801,56 @@ function SavedDeckItem({
     setRenaming(false);
   }
 
+  // A sealed precon cannot be edited, so rotation simply moves it to Eternal.
+  const preconEternal = deck.precon !== undefined && hasNonLegalCards(deck, lookup);
+  /** The format with its warnings: in the meta line on desktop, over the banner on phones. */
+  const formatBadge = (className: string | undefined) =>
+    deck.precon ? (
+      <span
+        className={className}
+        data-format={preconEternal ? 'eternal' : deckFormat(deck)}
+        title={
+          preconEternal
+            ? 'Its cards have rotated out of Premier, so it plays as Eternal.'
+            : undefined
+        }
+      >
+        {preconEternal ? 'Eternal' : formatLabel(deck)}
+      </span>
+    ) : (
+      <span className={className} data-format={deckFormat(deck)}>
+        {formatLabel(deck)}
+        {notLegalText && (
+          <span
+            className={styles.nonLegal}
+            role="img"
+            aria-label={notLegalText}
+            title={notLegalText}
+          >
+            {' ⚠'}
+          </span>
+        )}
+        {rotationText && (
+          <span
+            className={styles.rotating}
+            role="img"
+            aria-label={rotationText}
+            title={rotationText}
+          >
+            {' ⏳'}
+          </span>
+        )}
+      </span>
+    );
+
   return (
     <li className={styles.item} data-status={status.state}>
       <div className={styles.row}>
+        {phone && (
+          <DeckBanner deck={deck} printingsOf={printingsOf} onClick={onToggle}>
+            {formatBadge(styles.formatBadge)}
+          </DeckBanner>
+        )}
         {renaming ? (
           <input
             className={styles.rename}
@@ -797,65 +879,31 @@ function SavedDeckItem({
               {expanded ? '▾' : '▸'}
             </span>
             <span className={styles.aspectSlot}>
-              <AspectIcons aspects={deckAspects(deck, lookup)} />
+              {!phone && <DeckThumbs deck={deck} printingsOf={printingsOf} />}
             </span>
-            {deck.name}
+            <span className={styles.nameText}>{deck.name}</span>
           </button>
         )}
 
-        {deck.precon ? (
-          // A sealed precon cannot be edited, so rotation simply moves it to Eternal.
-          <span
-            className={styles.format}
-            title={
-              hasNonLegalCards(deck, lookup)
-                ? 'Its cards have rotated out of Premier, so it plays as Eternal.'
-                : undefined
-            }
-          >
-            {hasNonLegalCards(deck, lookup) ? 'Eternal' : formatLabel(deck)}
-          </span>
-        ) : (
-          <span className={styles.format}>
-            {formatLabel(deck)}
-            {notLegalText && (
-              <span
-                className={styles.nonLegal}
-                role="img"
-                aria-label={notLegalText}
-                title={notLegalText}
-              >
-                {' ⚠'}
-              </span>
-            )}
-            {rotationText && (
-              <span
-                className={styles.rotating}
-                role="img"
-                aria-label={rotationText}
-                title={rotationText}
-              >
-                {' ⏳'}
-              </span>
-            )}
-          </span>
-        )}
+        <div className={styles.meta}>
+          {formatBadge(styles.format)}
 
-        <span className={styles.status}>
-          <StatusText
-            deck={deck}
-            status={status}
-            needed={needed}
-            unavailable={unavailable}
-            sideNeeded={sideNeeded}
-          />
-        </span>
+          <span className={styles.status}>
+            <StatusText
+              deck={deck}
+              status={status}
+              needed={needed}
+              unavailable={unavailable}
+              sideNeeded={sideNeeded}
+            />
+          </span>
+        </div>
 
         <span className={styles.flags}>
           {deck.constructed && deck.pulledCards.length > 0 && (
             <button
               type="button"
-              className={styles.statusLink}
+              className={`${styles.statusLink} ${styles.printingsInfo}`}
               aria-label="Show printings in this deck"
               title="Which printing of each card is in this deck"
               onClick={() => setShowPrintings(true)}
@@ -900,7 +948,11 @@ function SavedDeckItem({
           {status.state !== 'complete' && (
             <button
               type="button"
-              className={styles.primary}
+              // Filled only where building is the obvious next step. Down a whole section the
+              // same loud button says nothing, and a blocked or part-built deck is not ready.
+              className={
+                groupOf(status, needed, unavailable) === 'ready' ? styles.primary : styles.action
+              }
               onClick={() => onOpenPickList('construct')}
             >
               {status.state === 'partial' ? 'Complete' : 'Construct'}
@@ -947,6 +999,15 @@ function SavedDeckItem({
               >
                 Edit
               </Link>
+            )}
+            {deck.constructed && deck.pulledCards.length > 0 && (
+              <button
+                type="button"
+                className={styles.printingsItem}
+                onClick={() => setShowPrintings(true)}
+              >
+                Printings
+              </button>
             )}
             {status.state !== 'complete' && (
               <button type="button" onClick={() => void copyMissing()}>

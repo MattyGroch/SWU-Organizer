@@ -1,0 +1,98 @@
+/* The deck's art: leader(s) and base. Phones only (see DeckBanner). */
+.banner {
+  position: relative;
+  grid-area: art;
+  display: flex;
+  overflow: hidden;
+  /* Runs edge to edge past the row's padding. */
+  margin-inline: calc(-1 * var(--space-3));
+  background: var(--color-surface-raised);
+  cursor: pointer;
+}
+
+/* Cards are landscape 7:5, so two side by side fill 14:5 and nothing is cropped. */
+.single,
+.twin {
+  aspect-ratio: 14 / 5;
+  gap: 2px;
+}
+
+.leader,
+.leader2,
+.single .base {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+}
+
+/*
+ * Twin Suns: the base is a tab at the bottom centre, over the gap between the leaders,
+ * showing only the top quarter of its card (the name bar) so neither leader is covered.
+ */
+.twin .base {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 38%;
+  aspect-ratio: 28 / 5;
+  overflow: hidden;
+  transform: translateX(-50%);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  box-shadow: 0 -1px 6px rgb(0 0 0 / 0.6);
+}
+
+.twin .base .art {
+  height: auto;
+  object-fit: initial;
+}
+
+/* The card picture inside whichever slot holds it. */
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Edge-to-edge art (Hyperspace, Showcase, promo), inset in a black frame to match the rest. */
+[data-borderless='true'] {
+  background: #000;
+}
+
+[data-borderless='true'] .art {
+  box-sizing: border-box;
+  padding: 2.2%;
+  border-radius: 7%;
+}
+
+/* Portrait art (Prestige) is shown whole, on black, rather than cropped to the landscape slot. */
+[data-portrait='true'] {
+  background: #000;
+}
+
+[data-portrait='true'] .art {
+  padding: 0;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+/* Desktop thumbnails: landscape cards, small, in a fixed pair of slots. */
+.thumbs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.thumb {
+  flex: none;
+  width: 8.5rem;
+  aspect-ratio: 7 / 5;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.thumbImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

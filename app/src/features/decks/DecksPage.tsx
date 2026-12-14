@@ -18,6 +18,7 @@ import {
 } from '~/domain/preconLedger';
 import { useToast } from '~/ui/toastContext';
 
+import type { PrintingsOf } from './DeckBanner';
 import { DeckCheck } from './DeckCheck';
 import styles from './DecksPage.module.css';
 import { PickListDialog } from './PickListDialog';
@@ -50,6 +51,11 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
 
   const { lookup, setOrder, owned, homes, unhoused, pullable, quotaOf, prestigePrices } =
     useDeckCollection(sets, binderOwnership, library);
+
+  const printingsOf = useMemo<PrintingsOf>(
+    () => (setKey, base) => sets.get(setKey)?.printingsByBase.get(base) ?? [],
+    [sets],
+  );
 
   // Owned precons still counted the old way: their cards were never in the inventory.
   const pending = useMemo(() => preconsToBackfill(library, precons), [library, precons]);
@@ -184,6 +190,7 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
         library={library}
         loading={loading}
         lookup={lookup}
+        printingsOf={printingsOf}
         owned={owned}
         homes={homes}
         unhoused={unhoused}
