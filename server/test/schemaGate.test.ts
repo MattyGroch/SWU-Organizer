@@ -32,6 +32,12 @@ describe('requireSchema', () => {
     expect((await request(app).put('/x').set('x-swu-schema', '4')).status).toBe(200)
   })
 
+  it('turns away a build one format behind when the gate is at 5', async () => {
+    const app = appWith(5)
+    expect((await request(app).put('/x').set('x-swu-schema', '4')).status).toBe(426)
+    expect((await request(app).put('/x').set('x-swu-schema', '5')).status).toBe(200)
+  })
+
   it('never refuses a read', async () => {
     const app = appWith(3)
     expect((await request(app).get('/x')).status).toBe(200)
