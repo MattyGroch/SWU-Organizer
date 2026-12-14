@@ -1,15 +1,25 @@
 import { cardKey, heldByHome } from '~/domain/deckBuild';
 import type { PreconCatalogEntry } from '~/domain/precons';
-import { planPreconTick, planPreconUntick, type FirstPrinting } from '~/domain/preconLedger';
+import {
+  planPreconBackfill,
+  planPreconTick,
+  planPreconUntick,
+  preconsToBackfill,
+  type FirstPrinting,
+} from '~/domain/preconLedger';
 import type { SetKey } from '~/domain/types';
 
 import { labelled } from './changeLog';
 import { notifyDeckLibraryChanged, notifyInventoryChanged } from './changes';
 import { readDeckLibrary, writeDeckLibraryQuietly } from './deckLibrary';
 import { db, emptyOwnedRow, printingId, type SwuDatabase } from './db';
+import { takeRestorePoint } from './restorePoints';
 
 /** What a tick or un-tick did, or why it did nothing. */
 export type PreconChange = { done: string[]; refused: { label: string; reason: string }[] };
+
+/** "1 card is" or "3 cards are". */
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? ' is' : 's are'}`;
 
 const bumped = <T extends { count: number }>(row: T, by: number, now: number) => ({
   ...row,
@@ -38,7 +48,7 @@ async function tickPreconsImpl(
       if (tick.unresolved.length > 0) {
         result.refused.push({
           label: entry.label,
-          reason: `${tick.unresolved.length} cards aren't in the catalog yet.`,
+          reason: `${count(tick.unresolved.length, 'card')} not in the catalog yet.`,
         });
         continue;
       }
@@ -132,3 +142,59 @@ async function untickPreconsImpl(
 
 export const tickPrecons = labelled('Precon added', tickPreconsImpl);
 export const untickPrecons = labelled('Precon removed', untickPreconsImpl);
+
+/** What the one-time move did, or why it did nothing. */
+export type PreconBackfillResult =
+  { ok: true; precons: number; cards: number } | { ok: false; reason: string };
+
+/**
+ * The one-time move (#305): every owned precon still counted the old way becomes real
+ * inventory, with copies lent to other decks carried over. A restore point is saved first.
+ * One transaction across the inventory and the deck library; run again, it finds nothing
+ * left to do. Nothing is written if any card can't be placed.
+ */
+async function backfillPreconsImpl(
+  catalog: readonly PreconCatalogEntry[],
+  firstPrinting: FirstPrinting,
+  database: SwuDatabase = db,
+  now = Date.now(),
+): Promise<PreconBackfillResult> {
+  const touched = new Set<SetKey>();
+  let outcome: PreconBackfillResult = { ok: true, precons: 0, cards: 0 };
+  // Before anything is written, so the move can be put back from Restore points.
+  if (preconsToBackfill(await readDeckLibrary(database), catalog).length > 0) {
+    await takeRestorePoint('Before adding precon cards to the inventory', 'auto', database, now);
+  }
+  await database.transaction('rw', database.owned, database.deckLibrary, async () => {
+    const stored = await readDeckLibrary(database);
+    const entries = preconsToBackfill(stored, catalog);
+    if (entries.length === 0) return;
+    const plan = planPreconBackfill(stored, entries, firstPrinting, new Date(now).toISOString());
+    if (plan.unresolved.length > 0) {
+      outcome = {
+        ok: false,
+        reason: `${count(plan.unresolved.length, 'card')} not in the catalog yet, so nothing was changed.`,
+      };
+      return;
+    }
+    for (const add of plan.ownedAdds) {
+      const id = printingId(add.setKey, add.num);
+      const row =
+        (await database.owned.get(id)) ??
+        emptyOwnedRow(add.setKey, add.base, { num: add.num, variant: 'normal' });
+      await database.owned.put(bumped(row, add.count, now));
+      touched.add(add.setKey);
+    }
+    await writeDeckLibraryQuietly(plan.library, database, now);
+    outcome = {
+      ok: true,
+      precons: plan.precons.length,
+      cards: plan.ownedAdds.reduce((n, add) => n + add.count, 0),
+    };
+  });
+  notifyDeckLibraryChanged();
+  for (const setKey of touched) notifyInventoryChanged(setKey);
+  return outcome;
+}
+
+export const backfillPrecons = labelled('Precon cards added', backfillPreconsImpl);

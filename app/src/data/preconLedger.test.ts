@@ -7,7 +7,8 @@ import type { PreconCatalogEntry } from '~/domain/precons';
 import { installChangeLog } from './changeLog';
 import { SwuDatabase } from './db';
 import { readDeckLibrary, writeDeckLibrary } from './deckLibrary';
-import { tickPrecons, untickPrecons } from './preconLedger';
+import { backfillPrecons, tickPrecons, untickPrecons } from './preconLedger';
+import { listRestorePoints } from './restorePoints';
 
 let database: SwuDatabase;
 const ref = (baseNumber: number, count: number) => ({ setKey: 'SOR', baseNumber, count });
@@ -143,5 +144,108 @@ describe('un-ticking a precon', () => {
     expect(result.done).toEqual([]);
     expect(result.refused[0]!.reason).toMatch(/aren't in your inventory/);
     expect((await readDeckLibrary(database)).preconOwnership[PRECON.key]).toBe(1);
+  });
+});
+
+describe('the one-time move', () => {
+  const owned = (num: string, count: number) => ({
+    id: `SOR:${num}`,
+    setKey: 'SOR',
+    base: Number(num),
+    num,
+    variant: 'normal' as const,
+    count,
+    updatedAt: 1,
+  });
+  const deckB = {
+    id: 'b',
+    name: 'B',
+    createdAt: '',
+    updatedAt: '',
+    physical: false,
+    copies: 1,
+    sourceText: '',
+    constructed: true,
+    pulledCards: [
+      { ...ref(2, 1), variants: { normal: 1 } },
+      { ...ref(20, 1), variants: { normal: 1 } },
+    ],
+    borrowed: [{ preconKey: PRECON.key, setKey: 'SOR', baseNumber: 50, count: 2 }],
+    leader: ref(2, 1),
+    base: ref(20, 1),
+    mainDeck: [ref(50, 2)],
+    sideboard: [],
+  };
+  const seed = async (copies = 1) => {
+    await database.owned.bulkPut([owned('2', 1), owned('20', 1), owned('19', 1)]);
+    await writeDeckLibrary(
+      { customDecks: [deckB], preconOwnership: { [PRECON.key]: copies } },
+      database,
+    );
+  };
+
+  it('adds the list once, carries the lent copies over, and saves a restore point first', async () => {
+    await seed();
+    const result = await backfillPrecons([PRECON], first, database);
+    expect(result).toEqual({ ok: true, precons: 1, cards: 7 });
+    // The loose #19 stays; the precon's own copies are added beside it.
+    expect(await counts()).toEqual({
+      'SOR:2': 1,
+      'SOR:20': 1,
+      'SOR:19': 2,
+      'SOR:1': 1,
+      'SOR:133': 3,
+      'SOR:50': 2,
+    });
+    const library = await readDeckLibrary(database);
+    const b = library.customDecks.find((d) => d.id === 'b')!;
+    expect(b.borrowed).toBeUndefined();
+    expect(b.pulledCards.find((r) => r.baseNumber === 50)).toMatchObject({
+      count: 2,
+      variants: { normal: 2 },
+    });
+    const points = await listRestorePoints(database);
+    expect(points.map((p) => p.reason)).toEqual(['Before adding precon cards to the inventory']);
+  });
+
+  it('does nothing the second time', async () => {
+    await seed();
+    await backfillPrecons([PRECON], first, database);
+    const before = await counts();
+    expect(await backfillPrecons([PRECON], first, database)).toEqual({
+      ok: true,
+      precons: 0,
+      cards: 0,
+    });
+    expect(await counts()).toEqual(before);
+    expect(await listRestorePoints(database)).toHaveLength(1);
+  });
+
+  it('leaves a precon ticked twice alone', async () => {
+    await seed(2);
+    expect(await backfillPrecons([PRECON], first, database)).toEqual({
+      ok: true,
+      precons: 0,
+      cards: 0,
+    });
+    expect(await database.owned.count()).toBe(3);
+  });
+
+  it('writes nothing when a card cannot be placed', async () => {
+    await seed();
+    const before = await counts();
+    const result = await backfillPrecons(
+      [PRECON],
+      (_s, base) => (base === 50 ? undefined : String(base)),
+      database,
+    );
+    expect(result).toEqual({
+      ok: false,
+      reason: '1 card is not in the catalog yet, so nothing was changed.',
+    });
+    expect(await counts()).toEqual(before);
+    expect(
+      (await readDeckLibrary(database)).customDecks.find((d) => d.id === 'b')!.borrowed,
+    ).toHaveLength(1);
   });
 });
