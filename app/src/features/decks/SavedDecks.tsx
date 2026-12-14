@@ -836,12 +836,13 @@ function SavedDeckItem({
               className={styles.statusLink}
               aria-expanded={expanded}
               aria-controls={panelId}
-              title="Your binder holds flashier printings of cards in this deck. Open the deck to see them."
+              aria-label={`bling potential · ${upgradeCount(upgrades)}`}
+              title="Bling potential: your binder holds flashier printings of cards in this deck. Open the deck to see them."
               onClick={() => {
                 if (!expanded) onToggle();
               }}
             >
-              bling potential · {upgradeCount(upgrades)}
+              💎 {upgradeCount(upgrades)}
             </button>
           )}
         </span>
