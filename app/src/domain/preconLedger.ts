@@ -249,3 +249,23 @@ export function unledgeredPrecons(library: DeckLibrary): Record<string, number> 
     Object.entries(library.preconOwnership).filter(([key]) => !ledgered.has(key)),
   );
 }
+
+/** Owned precons the one-time move still has to do: ticked once, not yet in the ledger. */
+export function preconsToBackfill(
+  stored: DeckLibrary,
+  catalog: readonly PreconCatalogEntry[],
+): PreconCatalogEntry[] {
+  return catalog.filter(
+    (entry) =>
+      (stored.preconOwnership[entry.key] ?? 0) === 1 &&
+      !stored.customDecks.some((deck) => deck.id === `precon:${entry.key}` && deck.inLedger),
+  );
+}
+
+/** Precons ticked more than once. Only one deck stands in for them, so they are left alone. */
+export function preconsTickedTwice(
+  stored: DeckLibrary,
+  catalog: readonly PreconCatalogEntry[],
+): PreconCatalogEntry[] {
+  return catalog.filter((entry) => (stored.preconOwnership[entry.key] ?? 0) > 1);
+}

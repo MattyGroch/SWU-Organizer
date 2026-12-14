@@ -572,6 +572,59 @@ describe('decks tab, end to end', () => {
     expect(within(precons[0]!).queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
+  it('offers to add an owned precon to the inventory, previews it, and does it once', async () => {
+    const user = userEvent.setup();
+    const list = JSON.parse(
+      readFileSync(join(publicDir, 'precons/TS26-master-and-apprentice.json'), 'utf8'),
+    ) as {
+      leader: { count: number };
+      base: { count: number };
+      secondLeader?: { count: number };
+      mainDeck: { count: number }[];
+      sideboard: { count: number }[];
+    };
+    const total =
+      list.leader.count +
+      list.base.count +
+      (list.secondLeader?.count ?? 0) +
+      [...list.mainDeck, ...list.sideboard].reduce((n, r) => n + r.count, 0);
+    await db.deckLibrary.put({
+      id: 'library',
+      updatedAt: 0,
+      json: JSON.stringify({
+        customDecks: [],
+        preconOwnership: { 'TS26-master-and-apprentice': 1 },
+      }),
+    });
+    await renderDecks();
+
+    const banner = await screen.findByRole('status');
+    expect(banner).toHaveTextContent("1 of your precons isn't in your inventory yet.");
+    await user.click(within(banner).getByRole('button', { name: /Review and add their cards/ }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Add your precon cards to the inventory',
+    });
+    expect(within(dialog).getByRole('row', { name: /Master and Apprentice/ })).toHaveTextContent(
+      String(total),
+    );
+    // Nothing is written until it is confirmed.
+    expect(await db.owned.count()).toBe(0);
+
+    await user.click(
+      within(dialog).getByRole('button', { name: `Add ${total} cards to my inventory` }),
+    );
+    await waitFor(async () => expect((await db.owned.toArray()).length).toBeGreaterThan(0));
+    const added = (await db.owned.toArray()).reduce((n, r) => n + r.count, 0);
+    expect(added).toBe(total);
+    const library = await readDeckLibrary();
+    expect(library.customDecks.map((d) => [d.id, d.inLedger])).toEqual([
+      ['precon:TS26-master-and-apprentice', true],
+    ]);
+    await waitFor(() =>
+      expect(screen.queryByText(/in your inventory yet/)).not.toBeInTheDocument(),
+    );
+  });
+
   it('manages which precons you own from a dialog on the Precons tab', async () => {
     const user = userEvent.setup();
     await renderDecks();

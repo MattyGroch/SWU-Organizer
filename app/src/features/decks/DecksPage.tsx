@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { queueDeck, queueMissing } from '~/data/intake';
 import { loadOrphans } from '~/features/intake/useIntake';
@@ -9,13 +9,19 @@ import type { DeckUpgrade } from '~/domain/deckUpgrades';
 import type { SavedDeck } from '~/domain/decks';
 import type { PreconCatalogEntry } from '~/domain/precons';
 import type { SetKey } from '~/domain/types';
-import { tickPrecons, untickPrecons } from '~/data/preconLedger';
-import { firstPrintingFrom } from '~/domain/preconLedger';
+import { backfillPrecons, tickPrecons, untickPrecons } from '~/data/preconLedger';
+import {
+  firstPrintingFrom,
+  planPreconBackfill,
+  preconsTickedTwice,
+  preconsToBackfill,
+} from '~/domain/preconLedger';
 import { useToast } from '~/ui/toastContext';
 
 import { DeckCheck } from './DeckCheck';
 import styles from './DecksPage.module.css';
 import { PickListDialog } from './PickListDialog';
+import { PreconBackfillDialog } from './PreconBackfillDialog';
 import { PreconList } from './PreconList';
 import { SavedDecks, type DecksView } from './SavedDecks';
 import { useDeckCollection, type OwnershipBySet } from './useDeckCollection';
@@ -34,6 +40,8 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
   const navigate = useNavigate();
   const [importing, setImporting] = useState(false);
   const [managingPrecons, setManagingPrecons] = useState(false);
+  const [reviewingBackfill, setReviewingBackfill] = useState(false);
+  const [backfilling, setBackfilling] = useState(false);
   const [view, setView] = useState<DecksView>('decks');
   const [pickList, setPickList] = useState<{
     id: string;
@@ -42,6 +50,34 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
 
   const { lookup, setOrder, owned, homes, unhoused, pullable, quotaOf, prestigePrices } =
     useDeckCollection(sets, binderOwnership, library);
+
+  // Owned precons still counted the old way: their cards were never in the inventory.
+  const pending = useMemo(() => preconsToBackfill(library, precons), [library, precons]);
+  const backfillPlan = useMemo(
+    () =>
+      reviewingBackfill && pending.length > 0
+        ? planPreconBackfill(library, pending, firstPrintingFrom(sets))
+        : null,
+    [reviewingBackfill, pending, library, sets],
+  );
+
+  async function addPreconCards() {
+    setBackfilling(true);
+    try {
+      const result = await backfillPrecons(precons, firstPrintingFrom(sets));
+      showToast(
+        result.ok
+          ? {
+              tone: 'success',
+              message: `Added ${result.cards} cards from ${result.precons} precons to your inventory.`,
+            }
+          : { tone: 'danger', message: result.reason },
+      );
+      if (result.ok) setReviewingBackfill(false);
+    } finally {
+      setBackfilling(false);
+    }
+  }
 
   /** Buying or dropping precons: the inventory and the deck library change together. */
   async function setPreconsOwned(keys: readonly string[], owned: boolean) {
@@ -129,6 +165,21 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
 
   return (
     <div className={styles.page}>
+      {pending.length > 0 && (
+        <div className={styles.notice} role="status">
+          <span>
+            {pending.length} of your precons {pending.length === 1 ? "isn't" : "aren't"} in your
+            inventory yet.
+          </span>
+          <button
+            type="button"
+            className={styles.noticeButton}
+            onClick={() => setReviewingBackfill(true)}
+          >
+            Review and add their cards
+          </button>
+        </div>
+      )}
       <SavedDecks
         library={library}
         loading={loading}
@@ -163,6 +214,16 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
           }
         }}
       />
+
+      {backfillPlan && (
+        <PreconBackfillDialog
+          plan={backfillPlan}
+          tickedTwice={preconsTickedTwice(library, precons).map((p) => p.label)}
+          busy={backfilling}
+          onConfirm={() => void addPreconCards()}
+          onClose={() => setReviewingBackfill(false)}
+        />
+      )}
 
       {managingPrecons && (
         <PreconList
