@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { useCardImage } from '../binder/useCardImage';
 import { artUrl } from '~/domain/catalog';
@@ -27,10 +27,28 @@ function CardPicture({
   // Sets number their printings differently (`005` in most, `1` in TS26) and a built deck may
   // hold a Hyperspace or Showcase copy, so ask for the printing the deck actually has. A card
   // the catalog does not know has no art.
-  const num = deckArtNumber(deck, card, printingsOf(card.setKey, card.baseNumber));
+  const printings = printingsOf(card.setKey, card.baseNumber);
+  const num = deckArtNumber(deck, card, printings);
   const url = num ? artUrl(card.setKey, num) : undefined;
   const { src } = useCardImage(url);
-  return src ? <img className={className} src={src} alt="" /> : null;
+  const [portrait, setPortrait] = useState(false);
+  if (!src) return null;
+  // Only Normal art has the black border and frame other cards are measured by; Hyperspace,
+  // Showcase and promo art run to the very edge, so they look larger beside it. They are
+  // drawn inset in a black frame to match. Prestige art is portrait: shown whole, not cropped.
+  const borderless = printings.find((p) => p.num === num)?.variant !== 'normal';
+  return (
+    <span className={className} data-borderless={borderless} data-portrait={portrait}>
+      <img
+        className={styles.art}
+        src={src}
+        alt=""
+        onLoad={(event) =>
+          setPortrait(event.currentTarget.naturalHeight > event.currentTarget.naturalWidth)
+        }
+      />
+    </span>
+  );
 }
 
 /**
