@@ -26,16 +26,18 @@ import {
   type DeckLookupSet,
   type DeckRowWithNeed,
 } from '~/domain/decklist';
-import type { DeckLibrary, SavedDeck } from '~/domain/decks';
+import { deckFormat, type DeckLibrary, type SavedDeck } from '~/domain/decks';
+import type { FirstPrinting } from '~/domain/preconLedger';
 import type { SetKey } from '~/domain/types';
 import { formatUsd } from '~/ui/format';
 import { useToast } from '~/ui/toastContext';
 
-import { AspectIcons } from '../binder/AspectIcons';
 import { useOrphans } from '../intake/useIntake';
 
+import { DeckBanner, DeckThumbs } from './DeckBanner';
 import { DeckPrintingsDialog } from './DeckPrintingsDialog';
 import { DeckMenu } from './DeckMenu';
+import { useIsPhone } from './useIsPhone';
 import { DeckRowsTable, type BoxColumn } from './DeckRowsTable';
 import { DECK_GROUPS, groupDecks, type DeckGroupKey } from './deckGroups';
 import {
@@ -44,7 +46,6 @@ import {
   availableCounts,
   cardsUnavailable,
   contentsToRows,
-  deckAspects,
   deckLegalityErrors,
   formatLabel,
   deckRotationNotice,
@@ -60,6 +61,8 @@ type Props = {
   library: DeckLibrary;
   loading: boolean;
   lookup: Map<SetKey, DeckLookupSet>;
+  /** A card's printing number, for finding its art. */
+  printingOf: FirstPrinting;
   /** Everything owned — binder, bulk box and built decks alike. */
   owned: OwnedLookup;
   /** The same, per home and printing. */
@@ -92,12 +95,18 @@ export type DecksView = 'decks' | 'precons';
 
 const CLOSED_KEY = 'swu.decks.closedGroups';
 
+/** A device that has never toggled a section starts with only "Built" open. */
+const DEFAULT_CLOSED: DeckGroupKey[] = DECK_GROUPS.map(({ key }) => key).filter(
+  (key) => key !== 'built',
+);
+
 function readClosed(): DeckGroupKey[] {
   try {
     const raw = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? 'null') as unknown;
-    return Array.isArray(raw) ? (raw as DeckGroupKey[]) : [];
+    // Any saved list, even an empty one, is a choice made on this device: keep it.
+    return Array.isArray(raw) ? (raw as DeckGroupKey[]) : DEFAULT_CLOSED;
   } catch {
-    return [];
+    return DEFAULT_CLOSED;
   }
 }
 
@@ -115,6 +124,7 @@ export function SavedDecks({
   library,
   loading,
   lookup,
+  printingOf,
   owned,
   homes,
   unhoused,
@@ -160,6 +170,22 @@ export function SavedDecks({
 
   // A deck that changes section (built, deconstructed, a card lost) opens the one it lands
   // in, so it never vanishes into a collapsed list. This is not remembered.
+  //
+  // Decks also shuffle between sections while the catalog and the collection finish loading.
+  // That is not something you did, and opening sections for it would undo the layout you
+  // saved (or the default), so the rule only applies once you have tapped or typed.
+  const touched = useRef(false);
+  useEffect(() => {
+    const mark = () => {
+      touched.current = true;
+    };
+    window.addEventListener('pointerdown', mark, { capture: true, once: true });
+    window.addEventListener('keydown', mark, { capture: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', mark, { capture: true });
+      window.removeEventListener('keydown', mark, { capture: true });
+    };
+  }, []);
   const lastGroup = useRef<Map<string, DeckGroupKey> | null>(null);
   const placement = DECK_GROUPS.flatMap(({ key }) =>
     groups[key].map((deck) => [deck.id, key] as const),
@@ -169,7 +195,7 @@ export function SavedDecks({
     const now = new Map(placement);
     const before = lastGroup.current;
     lastGroup.current = now;
-    if (!before) return;
+    if (!before || !touched.current) return;
     const landed = new Set<DeckGroupKey>();
     for (const [id, key] of now) if (before.has(id) && before.get(id) !== key) landed.add(key);
     if (landed.size > 0) setClosed((prev) => prev.filter((key) => !landed.has(key)));
@@ -201,6 +227,7 @@ export function SavedDecks({
         holdings={holdings.get(deck.id)}
         homes={homes}
         lookup={lookup}
+        printingOf={printingOf}
         owned={owned}
         pullable={pullable}
         expanded={expandedId === deck.id}
@@ -326,6 +353,7 @@ type ItemProps = {
   holdings: Map<string, Homes> | undefined;
   homes: HomeLookup;
   lookup: Map<SetKey, DeckLookupSet>;
+  printingOf: FirstPrinting;
   owned: OwnedLookup;
   pullable: OwnedLookup;
   expanded: boolean;
@@ -697,6 +725,7 @@ function SavedDeckItem({
   holdings,
   homes,
   lookup,
+  printingOf,
   owned,
   pullable,
   expanded,
@@ -712,6 +741,7 @@ function SavedDeckItem({
 }: ItemProps) {
   const showToast = useToast();
   const [renaming, setRenaming] = useState(false);
+  const phone = useIsPhone();
   const [nameDraft, setNameDraft] = useState(deck.name);
   const [showPrintings, setShowPrintings] = useState(false);
 
@@ -772,9 +802,56 @@ function SavedDeckItem({
     setRenaming(false);
   }
 
+  // A sealed precon cannot be edited, so rotation simply moves it to Eternal.
+  const preconEternal = deck.precon !== undefined && hasNonLegalCards(deck, lookup);
+  /** The format with its warnings: in the meta line on desktop, over the banner on phones. */
+  const formatBadge = (className: string | undefined) =>
+    deck.precon ? (
+      <span
+        className={className}
+        data-format={preconEternal ? 'eternal' : deckFormat(deck)}
+        title={
+          preconEternal
+            ? 'Its cards have rotated out of Premier, so it plays as Eternal.'
+            : undefined
+        }
+      >
+        {preconEternal ? 'Eternal' : formatLabel(deck)}
+      </span>
+    ) : (
+      <span className={className} data-format={deckFormat(deck)}>
+        {formatLabel(deck)}
+        {notLegalText && (
+          <span
+            className={styles.nonLegal}
+            role="img"
+            aria-label={notLegalText}
+            title={notLegalText}
+          >
+            {' ⚠'}
+          </span>
+        )}
+        {rotationText && (
+          <span
+            className={styles.rotating}
+            role="img"
+            aria-label={rotationText}
+            title={rotationText}
+          >
+            {' ⏳'}
+          </span>
+        )}
+      </span>
+    );
+
   return (
     <li className={styles.item} data-status={status.state}>
       <div className={styles.row}>
+        {phone && (
+          <DeckBanner deck={deck} printingOf={printingOf} onClick={onToggle}>
+            {formatBadge(styles.formatBadge)}
+          </DeckBanner>
+        )}
         {renaming ? (
           <input
             className={styles.rename}
@@ -803,50 +880,14 @@ function SavedDeckItem({
               {expanded ? '▾' : '▸'}
             </span>
             <span className={styles.aspectSlot}>
-              <AspectIcons aspects={deckAspects(deck, lookup)} />
+              {!phone && <DeckThumbs deck={deck} printingOf={printingOf} />}
             </span>
-            {deck.name}
+            <span className={styles.nameText}>{deck.name}</span>
           </button>
         )}
 
         <div className={styles.meta}>
-          {deck.precon ? (
-            // A sealed precon cannot be edited, so rotation simply moves it to Eternal.
-            <span
-              className={styles.format}
-              title={
-                hasNonLegalCards(deck, lookup)
-                  ? 'Its cards have rotated out of Premier, so it plays as Eternal.'
-                  : undefined
-              }
-            >
-              {hasNonLegalCards(deck, lookup) ? 'Eternal' : formatLabel(deck)}
-            </span>
-          ) : (
-            <span className={styles.format}>
-              {formatLabel(deck)}
-              {notLegalText && (
-                <span
-                  className={styles.nonLegal}
-                  role="img"
-                  aria-label={notLegalText}
-                  title={notLegalText}
-                >
-                  {' ⚠'}
-                </span>
-              )}
-              {rotationText && (
-                <span
-                  className={styles.rotating}
-                  role="img"
-                  aria-label={rotationText}
-                  title={rotationText}
-                >
-                  {' ⏳'}
-                </span>
-              )}
-            </span>
-          )}
+          {formatBadge(styles.format)}
 
           <span className={styles.status}>
             <StatusText

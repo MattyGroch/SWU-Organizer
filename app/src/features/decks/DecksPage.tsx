@@ -51,6 +51,8 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
   const { lookup, setOrder, owned, homes, unhoused, pullable, quotaOf, prestigePrices } =
     useDeckCollection(sets, binderOwnership, library);
 
+  const printingOf = useMemo(() => firstPrintingFrom(sets), [sets]);
+
   // Owned precons still counted the old way: their cards were never in the inventory.
   const pending = useMemo(() => preconsToBackfill(library, precons), [library, precons]);
   const backfillPlan = useMemo(
@@ -184,6 +186,7 @@ export function DecksPage({ sets, binderOwnership, precons }: Props) {
         library={library}
         loading={loading}
         lookup={lookup}
+        printingOf={printingOf}
         owned={owned}
         homes={homes}
         unhoused={unhoused}

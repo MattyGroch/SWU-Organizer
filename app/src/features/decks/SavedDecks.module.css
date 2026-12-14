@@ -91,10 +91,40 @@
   }
 }
 
-.format {
-  color: var(--color-text-subtle);
-  font-size: var(--font-size-sm);
+/* The format as a pill: in the table's format column, and over the banner on phones. */
+.format,
+.formatBadge {
+  justify-self: start;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font-size: 0.675rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
+
+/* Premier, the usual one, keeps the accent; the others get a hue of their own. */
+.format[data-format='twinSuns'],
+.formatBadge[data-format='twinSuns'] {
+  background: #0d5a50;
+  color: #dcfff6;
+}
+
+.format[data-format='eternal'],
+.formatBadge[data-format='eternal'] {
+  background: #7a4217;
+  color: #ffe9d6;
+}
+
+.format .nonLegal,
+.format .rotating,
+.formatBadge .nonLegal,
+.formatBadge .rotating {
+  color: inherit;
 }
 
 .nonLegal {
@@ -194,13 +224,11 @@
   cursor: pointer;
 }
 
-/* Room for five icons, so names line up whatever a deck's aspect count. */
+/* The two card thumbnails, a fixed pair of slots so names line up whatever a deck holds. */
 .aspectSlot {
   display: flex;
   flex: none;
   align-items: center;
-  min-width: 5.4em;
-  font-size: 1.25em;
 }
 
 .chevron {
@@ -491,6 +519,33 @@
   color: var(--color-warning-fg);
 }
 
+/* A coloured edge per group, so the sections read apart at a glance. */
+.group {
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--color-border-strong);
+}
+
+.group[data-group='built'] {
+  border-left-color: var(--color-success);
+}
+
+.group[data-group='attention'] {
+  border-left-color: var(--color-warning);
+}
+
+.group[data-group='ready'] {
+  border-left-color: var(--color-accent);
+}
+
+.group[data-group='blocked'] {
+  border-left-color: var(--color-danger);
+}
+
+/* Not built and not yet bought: a hue of its own, apart from the status colours. */
+.group[data-group='planned'] {
+  border-left-color: #a78bfa;
+}
+
 .breakdown {
   display: flex;
   flex-wrap: wrap;
@@ -523,24 +578,52 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'name menu'
-      'meta act'
-      'flags flags';
+      'art art'
+      'name name'
+      'meta meta'
+      'flags act';
     gap: var(--space-1) var(--space-2);
     align-items: center;
-    padding: var(--space-2) var(--space-1);
+    padding: 0 var(--space-3) var(--space-3);
+  }
+
+  /* Each deck is a raised card with a gap above it, not a line in a list. */
+  .item {
+    overflow: hidden;
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-raised);
+  }
+
+  .item:last-child {
+    margin-bottom: 0;
   }
 
   .row > .name,
   .row > .rename {
+    margin-top: var(--space-1);
+  }
+
+  /* The leader's art already says which aspects the deck is. */
+  .aspectSlot {
+    display: none;
+  }
+
+  /* The menu floats over the name's right edge, so the name gets the whole row to wrap in. */
+  .row > .name,
+  .row > .rename {
     grid-area: name;
     min-width: 0;
+    padding-right: 2.75rem;
+    flex-wrap: wrap;
     align-items: flex-start;
   }
 
-  .aspectSlot {
+  .nameText {
+    flex: 1 1 0;
     min-width: 0;
-    margin-top: 0.1em;
+    overflow-wrap: anywhere;
   }
 
   .meta {
@@ -578,6 +661,7 @@
   .statusPart[data-tone='warning'],
   .statusPart[data-tone='danger'],
   .statusPart[data-tone='success'] {
+    white-space: nowrap;
     padding: 1px var(--space-2);
     border-radius: 999px;
     font-size: var(--font-size-sm);
@@ -614,19 +698,40 @@
     display: none;
   }
 
+  /* The format moves out of the meta line onto the banner, as a pill in its corner. */
+  .meta > .format {
+    display: none;
+  }
+
+  .formatBadge {
+    position: absolute;
+    top: var(--space-1);
+    left: var(--space-1);
+    font-size: 0.625rem;
+  }
+
+  /* The hidden printings icon still counts as first child, so drop the dot after it. */
+  .flags .printingsInfo + .statusLink::before,
+  .flags .printingsInfo + .statusPart::before {
+    content: none;
+  }
+
   /* The buttons join the grid directly: the action under the menu, the menu top right. */
   .actions {
     display: contents;
   }
 
   .actions > details {
-    grid-area: menu;
+    grid-area: name;
+    justify-self: end;
     align-self: start;
   }
 
   .actions > button {
     grid-area: act;
     padding: var(--space-1) var(--space-2);
+    font-size: var(--font-size-sm);
+    letter-spacing: 0.02em;
   }
 
   /* Group headers: title and count on one line, the hint on a muted line of its own. */
@@ -641,21 +746,32 @@
     grid-column: 2 / -1;
     grid-row: 2;
   }
+}
 
-  .group {
-    padding-left: var(--space-2);
-    border-left: 3px solid var(--color-border-strong);
+/* Wide screens: the art leads the name cell, the title sits underneath it. */
+@media (min-width: 761px) {
+  .row > .name {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      'chevron art'
+      '. title';
+    justify-content: start;
+    gap: var(--space-2) var(--space-2);
+    align-items: center;
+    justify-items: start;
+    padding: var(--space-2) 0;
   }
 
-  .group[data-group='built'] {
-    border-left-color: var(--color-success);
+  .row > .name > .chevron {
+    grid-area: chevron;
   }
 
-  .group[data-group='attention'] {
-    border-left-color: var(--color-warning);
+  .row > .name > .aspectSlot {
+    grid-area: art;
   }
 
-  .group[data-group='ready'] {
-    border-left-color: var(--color-accent);
+  .row > .name > .nameText {
+    grid-area: title;
   }
 }

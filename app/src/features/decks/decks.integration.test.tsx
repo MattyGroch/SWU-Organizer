@@ -119,6 +119,9 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, scope: HTMLEle
 }
 
 beforeEach(async () => {
+  // Most tests want every section open; a device that has never toggled one starts with only
+  // Built open (see the test for that below).
+  localStorage.setItem('swu.decks.closedGroups', '[]');
   await db.open();
   await db.owned.clear();
   await db.deckLibrary.clear();
@@ -154,6 +157,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.unstubAllGlobals();
+  localStorage.removeItem('swu.decks.closedGroups');
   await db.owned.clear();
   await db.deckLibrary.clear();
   await db.intakeBatches.clear();
@@ -161,6 +165,25 @@ afterEach(async () => {
 });
 
 describe('decks tab, end to end', () => {
+  it('starts every section but Built collapsed on a device that has never toggled one', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('swu.decks.closedGroups');
+    await own(1, 1);
+    await renderDecks();
+    await pasteAndSave(user);
+
+    // The saved deck is not built, so it sits in Planned, which starts closed.
+    const header = await within(myDecks()).findByRole('button', { name: /^Planned/ });
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      within(myDecks()).queryByRole('button', { name: /Krennic Troopers/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(within(myDecks()).getByRole('button', { name: /Krennic Troopers/ })).toBeInTheDocument();
+  });
+
   it('checks a pasted deck against the collection and saves it to My decks', async () => {
     const user = userEvent.setup();
     await own(1, 1);

@@ -1,0 +1,70 @@
+/* The deck's art: leader(s) and base. Phones only (see DeckBanner). */
+.banner {
+  position: relative;
+  grid-area: art;
+  display: flex;
+  overflow: hidden;
+  /* Runs edge to edge past the row's padding. */
+  margin-inline: calc(-1 * var(--space-3));
+  background: var(--color-surface-raised);
+  cursor: pointer;
+}
+
+/* One leader: its whole card beside the base's, both landscape 7:5, nothing cropped. */
+.single {
+  aspect-ratio: 14 / 5;
+  gap: 2px;
+}
+
+.single .leader,
+.single .base {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Twin Suns: two leaders share the width, so each is cropped to its portrait half. */
+.twin {
+  aspect-ratio: 21 / 8;
+}
+
+.leader2,
+.twin .leader {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+  object-position: 25% 30%;
+}
+
+.twin .base {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  width: 38%;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.6);
+}
+
+/* Desktop thumbnails: landscape cards, small, in a fixed pair of slots. */
+.thumbs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.thumb {
+  flex: none;
+  width: 8.5rem;
+  aspect-ratio: 7 / 5;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.thumbImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
