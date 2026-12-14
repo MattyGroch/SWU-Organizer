@@ -38,6 +38,11 @@
   color: var(--color-warning-fg);
 }
 
+/* Owned but tied up elsewhere: fewer free copies than the deck wants. */
+.table td[data-short='true'] {
+  color: var(--color-warning-fg);
+}
+
 /* Cost, power, HP and rarity: just wide enough for the badge, centred under the heading. */
 .table .icon {
   width: 1%;

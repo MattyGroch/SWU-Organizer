@@ -7,6 +7,7 @@ import type { Card } from '~/domain/types';
 import {
   cardKind,
   cardsNeeded,
+  availableCounts,
   contentsToRows,
   deckAspects,
   deckLegalityErrors,
@@ -358,5 +359,22 @@ describe('deckRotationNotice', () => {
     const d = deck({ leader: jtl(1), base: jtl(2), mainDeck: [], sideboard: [] });
     const notice = deckRotationNotice(d, lookup, new Date(2027, 1, 11), schedule);
     expect(rotationNoticeText(notice!, 'Premier')).toContain('(tomorrow)');
+  });
+});
+
+describe('availableCounts', () => {
+  const row = (baseNumber: number, count: number) => ({
+    setKey: 'SOR' as const,
+    baseNumber,
+    count,
+  });
+
+  it("counts free copies plus those already in this deck's box", () => {
+    const free = (_s: string, b: number) => (b === 1 ? 1 : 0);
+    expect(availableCounts([row(1, 3), row(2, 2)], free, new Map([['SOR:2', 2]]))).toEqual([1, 2]);
+  });
+
+  it('shares copies between rows of the same card, in order', () => {
+    expect(availableCounts([row(1, 2), row(1, 1)], () => 3, new Map())).toEqual([3, 1]);
   });
 });

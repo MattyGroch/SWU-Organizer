@@ -31,10 +31,12 @@ type Props = {
   /** Accessible name for the table. */
   label: string;
   box?: BoxColumn;
+  /** Aligned with `rows`: copies free to build with (not in another built deck). Omit to hide the column. */
+  available?: number[];
 };
 
 /** A deck's cards with what you have and what is still needed — used everywhere a deck is shown. */
-export function DeckRowsTable({ rows, label, box }: Props) {
+export function DeckRowsTable({ rows, label, box, available }: Props) {
   // Grouped like the deck editor; `index` still points into `rows`, which `box` follows.
   // The sideboard is at most 10 cards, so it stays one group, still in that order.
   const ordered = orderDeckRows(rows);
@@ -45,7 +47,7 @@ export function DeckRowsTable({ rows, label, box }: Props) {
     const key = groupKey(entry);
     groupCounts.set(key, (groupCounts.get(key) ?? 0) + entry.row.count);
   }
-  const columns = box ? 14 : 13;
+  const columns = (box ? 14 : 13) + (available ? 1 : 0);
 
   return (
     <div className={styles.wrap}>
@@ -83,6 +85,15 @@ export function DeckRowsTable({ rows, label, box }: Props) {
             <th scope="col" className={`${styles.numeric} ${styles.wideWithBox}`}>
               Have
             </th>
+            {available && (
+              <th
+                scope="col"
+                className={`${styles.numeric} ${styles.wideWithBox}`}
+                title="Copies in your binder or bulk box that are not in another built deck"
+              >
+                Available
+              </th>
+            )}
             <th scope="col" className={`${styles.numeric} ${styles.wideWithBox}`}>
               Need
             </th>
@@ -182,6 +193,14 @@ export function DeckRowsTable({ rows, label, box }: Props) {
                       </span>
                     ) : null}
                   </td>
+                  {available && (
+                    <td
+                      className={`${styles.numeric} ${styles.wideWithBox}`}
+                      data-short={(available[index] ?? 0) < row.count || undefined}
+                    >
+                      {available[index] ?? 0}
+                    </td>
+                  )}
                   <td className={`${styles.numeric} ${styles.wideWithBox}`}>
                     {row.needed || ''}
                     {row.inPrecon ? (

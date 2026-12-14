@@ -41,6 +41,7 @@ import { DECK_GROUPS, groupDecks, type DeckGroupKey } from './deckGroups';
 import {
   cardsNeeded,
   sideboardNeeded,
+  availableCounts,
   contentsToRows,
   deckAspects,
   deckLegalityErrors,
@@ -1032,6 +1033,9 @@ function SavedDeckItem({
           <DeckRowsTable
             rows={rows}
             label={`${deck.name} cards`}
+            available={
+              deck.precon ? undefined : availableCounts(rows, pullable, inBoxCounts(deck, library))
+            }
             box={
               deck.constructed ? boxColumn(deck, library, rows, pullable, onAdjustBox) : undefined
             }

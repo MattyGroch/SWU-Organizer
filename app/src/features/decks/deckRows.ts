@@ -159,6 +159,27 @@ export function contentsToRows(
   return rows;
 }
 
+/**
+ * Per row (aligned with `rows`): copies of the card this deck could use right now, in the
+ * binder or bulk box and not held by another built deck, plus any already in this deck's own
+ * box. "Have" counts the whole collection; this is the part that is actually free. A card
+ * listed twice (main deck and sideboard) shares its copies, rows taking them in order.
+ */
+export function availableCounts(
+  rows: ReadonlyArray<Pick<DeckRowWithNeed, 'setKey' | 'baseNumber' | 'count'>>,
+  free: OwnedLookup,
+  inBox: ReadonlyMap<string, number>,
+): number[] {
+  const claimed = new Map<string, number>();
+  return rows.map((row) => {
+    const key = cardKey(row.setKey, row.baseNumber);
+    const total = free(row.setKey, row.baseNumber) + (inBox.get(key) ?? 0);
+    const here = Math.max(0, total - (claimed.get(key) ?? 0));
+    claimed.set(key, (claimed.get(key) ?? 0) + Math.min(row.count, here));
+    return here;
+  });
+}
+
 /** Copies to buy before the deck can be built — leader, base and main deck, not sideboard. */
 export function cardsNeeded(
   contents: DeckContents & { borrowed?: readonly PreconLoan[] },
