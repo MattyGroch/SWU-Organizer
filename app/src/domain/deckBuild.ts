@@ -101,7 +101,7 @@ export function lentFromPrecon(library: DeckLibrary, preconKey: string): Map<Car
 /** A precon's own copies still in its box: its list, less what is lent out. */
 function sealedHeld(deck: SavedDeck, library: DeckLibrary): Map<CardKey, number> {
   const held = new Map<CardKey, number>();
-  if (!deck.precon) return held;
+  if (!deck.precon || deck.inLedger) return held;
   const lent = lentFromPrecon(library, deck.precon);
   for (const [key, count] of requiredCounts(deck, true)) {
     add(held, key, Math.max(0, count - (lent.get(key) ?? 0)));
