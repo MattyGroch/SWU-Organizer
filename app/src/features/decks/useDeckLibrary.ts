@@ -16,7 +16,6 @@ import {
   createSavedDeck,
   emptyDeckLibrary,
   parseDeckLibrary,
-  preconDeckId,
   withoutPrecons,
   withPrecons,
   type DeckLibrary,
@@ -46,12 +45,6 @@ import type { SetKey } from '~/domain/types';
  * sync pull — re-renders without explicit notification plumbing.
  */
 const NO_PRECONS: PreconCatalogEntry[] = [];
-
-/** A library with the deck that stood in for each precon in `keys` forgotten. */
-function forgetPreconDecks(library: DeckLibrary, keys: readonly string[]): DeckLibrary {
-  const ids = new Set(keys.map(preconDeckId));
-  return { ...library, customDecks: library.customDecks.filter((deck) => !ids.has(deck.id)) };
-}
 
 /**
  * Pass the precon catalog to see owned precons as built decks beside the saved ones (see
@@ -83,28 +76,6 @@ export function useDeckLibrary(precons: PreconCatalogEntry[] = NO_PRECONS) {
     },
     [precons],
   );
-
-  const togglePrecon = useCallback(async (key: string) => {
-    await updateDeckLibrary((current) => {
-      const owned = (current.preconOwnership[key] ?? 0) > 0;
-      const next = {
-        ...current,
-        preconOwnership: { ...current.preconOwnership, [key]: owned ? 0 : 1 },
-      };
-      // Not owned any more: copies refilled into it from the binder are simply back there.
-      return owned ? forgetPreconDecks(next, [key]) : next;
-    });
-  }, []);
-
-  const setPreconCopies = useCallback(async (key: string, copies: number) => {
-    await updateDeckLibrary((current) => {
-      const next = {
-        ...current,
-        preconOwnership: { ...current.preconOwnership, [key]: Math.max(0, Math.floor(copies)) },
-      };
-      return copies > 0 ? next : forgetPreconDecks(next, [key]);
-    });
-  }, []);
 
   const addDeck = useCallback(async (rows: ResolvedDeckRow[], input: NewSavedDeckInput) => {
     const result = createSavedDeck(rows, input);
@@ -140,16 +111,6 @@ export function useDeckLibrary(precons: PreconCatalogEntry[] = NO_PRECONS) {
       // Remembered so a sync merge with another device cannot bring the deck back.
       deletedDecks: { ...current.deletedDecks, [id]: new Date().toISOString() },
     }));
-  }, []);
-
-  /** Sets several precons owned or not in one write — the select all / none buttons. */
-  const setPreconsOwned = useCallback(async (keys: readonly string[], owned: boolean) => {
-    await updateDeckLibrary((current) => {
-      const preconOwnership = { ...current.preconOwnership };
-      for (const key of keys) preconOwnership[key] = owned ? 1 : 0;
-      const next = { ...current, preconOwnership };
-      return owned ? next : forgetPreconDecks(next, keys);
-    });
   }, []);
 
   const construct = useCallback(
@@ -266,13 +227,10 @@ export function useDeckLibrary(precons: PreconCatalogEntry[] = NO_PRECONS) {
     library,
     /** `undefined` until the first read resolves, so the UI can avoid a flash of "no decks". */
     loading: row === undefined,
-    togglePrecon,
-    setPreconCopies,
     addDeck,
     updateDeck,
     deleteDeck,
     restoreDeck,
-    setPreconsOwned,
     construct,
     deconstruct,
     edit,

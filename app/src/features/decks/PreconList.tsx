@@ -76,8 +76,9 @@ export function PreconList({ precons, ownership, onToggle, onSetOwned, onClose }
       </div>
       <div className={styles.dialogBody}>
         <p className={styles.lead}>
-          Owned precons are listed in My decks and count toward your collection. They stay sealed
-          unless you choose to take a card from one for a deck.
+          Owned precons are listed in My decks, and their cards are part of your inventory. They
+          stay sealed unless you choose to take a card from one for a deck. A precon can only be
+          removed while it is complete.
         </p>
 
         <div className={styles.groups}>
