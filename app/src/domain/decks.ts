@@ -53,6 +53,12 @@ export type SavedDeck = DeckContents & {
    * catalog key. Its box holds the precon's own copies plus any pulled in from the binder.
    */
   precon?: string;
+  /**
+   * Set once a precon's own copies are real inventory (#305): they are in `owned` and in this
+   * deck's `pulledCards`, so the sealed-copies bookkeeping (`sealedHeld`, loans, Stats'
+   * virtual cards) no longer applies to it. Absent on every deck written before then.
+   */
+  inLedger?: true;
 };
 
 /** A deck's format; older decks without one are Twin Suns with two leaders, else Premier. */
@@ -200,6 +206,7 @@ export function withPrecons(library: DeckLibrary, catalog: PreconCatalogEntry[])
       pulledCards: own?.pulledCards ?? [],
       format: secondLeader ? 'twinSuns' : 'premier',
       precon: entry.key,
+      ...(own?.inLedger && { inLedger: true as const }),
     });
   }
   return {
