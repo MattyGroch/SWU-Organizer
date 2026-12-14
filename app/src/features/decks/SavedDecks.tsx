@@ -38,7 +38,7 @@ import { DeckPrintingsDialog } from './DeckPrintingsDialog';
 import { DeckMenu } from './DeckMenu';
 import { useIsPhone } from './useIsPhone';
 import { DeckRowsTable, type BoxColumn } from './DeckRowsTable';
-import { DECK_GROUPS, groupDecks, type DeckGroupKey } from './deckGroups';
+import { DECK_GROUPS, groupOf, groupDecks, type DeckGroupKey } from './deckGroups';
 import {
   cardsNeeded,
   sideboardNeeded,
@@ -948,7 +948,11 @@ function SavedDeckItem({
           {status.state !== 'complete' && (
             <button
               type="button"
-              className={styles.primary}
+              // Filled only where building is the obvious next step. Down a whole section the
+              // same loud button says nothing, and a blocked or part-built deck is not ready.
+              className={
+                groupOf(status, needed, unavailable) === 'ready' ? styles.primary : styles.action
+              }
               onClick={() => onOpenPickList('construct')}
             >
               {status.state === 'partial' ? 'Complete' : 'Construct'}
