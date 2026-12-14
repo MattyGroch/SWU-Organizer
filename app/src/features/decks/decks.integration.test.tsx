@@ -365,8 +365,11 @@ describe('decks tab, end to end', () => {
       }),
     });
 
-    const krennic = await within(myDecks()).findAllByRole('listitem');
-    await user.click(within(krennic[0]!).getByRole('button', { name: 'Construct' }));
+    await within(myDecks()).findAllByRole('listitem');
+    // Fully owned, but two troopers are in the other deck: not "Ready to build".
+    expect(deckItem().closest('[data-group]')).toHaveAttribute('data-group', 'blocked');
+    expect(within(deckItem()).getByText('2 unavailable')).toBeInTheDocument();
+    await user.click(within(deckItem()).getByRole('button', { name: 'Construct' }));
     const dialog = screen.getByRole('dialog', { name: /Construct: Krennic Troopers/ });
 
     // Binder supplies leader, base and the one free trooper; deck A holds the other two.

@@ -42,6 +42,7 @@ import {
   cardsNeeded,
   sideboardNeeded,
   availableCounts,
+  cardsUnavailable,
   contentsToRows,
   deckAspects,
   deckLegalityErrors,
@@ -151,7 +152,9 @@ export function SavedDecks({
   );
   const statusOf = (deck: SavedDeck) => deckStatus(deck, library, homes, unhoused);
   const neededOf = (deck: SavedDeck) => cardsNeeded(deck, owned);
-  const groups = groupDecks(decks, statusOf, neededOf);
+  const unavailableOf = (deck: SavedDeck) =>
+    deck.constructed ? 0 : cardsUnavailable(deck, owned, pullable);
+  const groups = groupDecks(decks, statusOf, neededOf, unavailableOf);
   const mine = decks.filter((deck) => !deck.precon);
   const precons = decks.filter((deck) => deck.precon);
 
@@ -376,16 +379,27 @@ function StatusText({
   deck,
   status,
   needed,
+  unavailable,
   sideNeeded,
 }: {
   deck: SavedDeck;
   status: DeckStatus;
   needed: number;
+  unavailable: number;
   sideNeeded: number;
 }) {
   return (
     <>
       <MainStatus deck={deck} status={status} needed={needed} />
+      {status.state === 'unbuilt' && unavailable > 0 && (
+        <span
+          className={styles.statusPart}
+          data-tone="warning"
+          title="Cards you own that are in another built deck, or kept out of decks. Open the deck to see Available."
+        >
+          {unavailable} unavailable
+        </span>
+      )}
       {sideNeeded > 0 && (
         <span
           className={styles.statusPart}
@@ -672,6 +686,7 @@ function SavedDeckItem({
   const [showPrintings, setShowPrintings] = useState(false);
 
   const needed = cardsNeeded(deck, owned);
+  const unavailable = deck.constructed ? 0 : cardsUnavailable(deck, owned, pullable);
   const sideNeeded = sideboardNeeded(deck, owned);
   const rows = expanded ? contentsToRows(deck, lookup, owned, preconTotals(library, deck.id)) : [];
   const panelId = `deck-${deck.id}`;
@@ -803,7 +818,13 @@ function SavedDeckItem({
         )}
 
         <span className={styles.status}>
-          <StatusText deck={deck} status={status} needed={needed} sideNeeded={sideNeeded} />
+          <StatusText
+            deck={deck}
+            status={status}
+            needed={needed}
+            unavailable={unavailable}
+            sideNeeded={sideNeeded}
+          />
           {deck.constructed && deck.pulledCards.length > 0 && (
             <button
               type="button"
