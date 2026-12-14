@@ -380,13 +380,11 @@ function StatusText({
   status,
   needed,
   unavailable,
-  sideNeeded,
 }: {
   deck: SavedDeck;
   status: DeckStatus;
   needed: number;
   unavailable: number;
-  sideNeeded: number;
 }) {
   return (
     <>
@@ -398,14 +396,6 @@ function StatusText({
           title="Cards you own that are in another built deck, or kept out of decks. Open the deck to see Available."
         >
           {unavailable} unavailable
-        </span>
-      )}
-      {sideNeeded > 0 && (
-        <span
-          className={styles.statusPart}
-          title="Sideboard cards you don't own yet. The deck can be built without them."
-        >
-          {sideNeeded} unowned in sideboard
         </span>
       )}
     </>
@@ -822,13 +812,7 @@ function SavedDeckItem({
         )}
 
         <span className={styles.status}>
-          <StatusText
-            deck={deck}
-            status={status}
-            needed={needed}
-            unavailable={unavailable}
-            sideNeeded={sideNeeded}
-          />
+          <StatusText deck={deck} status={status} needed={needed} unavailable={unavailable} />
           {deck.constructed && deck.pulledCards.length > 0 && (
             <button
               type="button"
@@ -870,6 +854,15 @@ function SavedDeckItem({
             >
               💎 {upgradeCount(upgrades)}
             </button>
+          )}
+          {sideNeeded > 0 && (
+            <span
+              className={`${styles.statusPart} ${styles.sideLine}`}
+              data-tone="danger"
+              title="Sideboard cards you don't own yet. The deck can be built without them."
+            >
+              (SB) {sideNeeded} unowned
+            </span>
           )}
         </span>
 

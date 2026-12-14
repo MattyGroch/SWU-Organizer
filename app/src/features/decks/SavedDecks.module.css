@@ -138,6 +138,16 @@
   font-weight: 600;
 }
 
+/* The sideboard's own line under the main status: same colours, not bold. */
+.statusPart.sideLine {
+  flex-basis: 100%;
+  font-weight: 400;
+}
+
+.statusPart.sideLine::before {
+  content: none;
+}
+
 .statusLink {
   padding: 0;
   border: none;
