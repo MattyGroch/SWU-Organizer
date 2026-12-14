@@ -405,7 +405,7 @@ function StatusText({
           className={styles.statusPart}
           title="Sideboard cards you don't own yet. The deck can be built without them."
         >
-          sideboard: need {sideNeeded}
+          {sideNeeded} unowned in sideboard
         </span>
       )}
     </>
