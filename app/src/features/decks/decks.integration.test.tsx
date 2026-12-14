@@ -367,7 +367,9 @@ describe('decks tab, end to end', () => {
 
     await within(myDecks()).findAllByRole('listitem');
     // Fully owned, but two troopers are in the other deck: not "Ready to build".
-    expect(deckItem().closest('[data-group]')).toHaveAttribute('data-group', 'blocked');
+    await waitFor(() =>
+      expect(deckItem().closest('[data-group]')).toHaveAttribute('data-group', 'blocked'),
+    );
     expect(within(deckItem()).getByText('2 unavailable')).toBeInTheDocument();
     await user.click(within(deckItem()).getByRole('button', { name: 'Construct' }));
     const dialog = screen.getByRole('dialog', { name: /Construct: Krennic Troopers/ });
