@@ -393,9 +393,11 @@ function StatusText({
         <span
           className={styles.statusPart}
           data-tone="warning"
-          title="Cards you own that are in another built deck, or kept out of decks. Open the deck to see Available."
+          role="img"
+          aria-label={`${unavailable} unavailable`}
+          title={`${unavailable} unavailable: cards you own that are in another built deck, or kept out of decks. Open the deck to see Available.`}
         >
-          {unavailable} unavailable
+          ⚠️ {unavailable}
         </span>
       )}
     </>
@@ -418,9 +420,11 @@ function MainStatus({
         <span
           className={styles.statusPart}
           data-tone="danger"
-          title="Copies this deck lists that you don't own."
+          role="img"
+          aria-label={`${needed} unowned`}
+          title={`${needed} unowned: copies this deck lists that you don't own.`}
         >
-          {needed} unowned
+          ❌ {needed}
         </span>
       ) : null;
     case 'complete':
@@ -817,9 +821,11 @@ function SavedDeckItem({
             <span
               className={`${styles.statusPart} ${styles.sideLine}`}
               data-tone="danger"
-              title="Sideboard cards you don't own yet. The deck can be built without them."
+              role="img"
+              aria-label={`${sideNeeded} unowned in the sideboard`}
+              title={`${sideNeeded} unowned in the sideboard: the deck can be built without them.`}
             >
-              (SB) {sideNeeded} unowned
+              (SB) ❌ {sideNeeded}
             </span>
           )}
         </span>
