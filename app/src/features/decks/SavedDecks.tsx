@@ -27,14 +27,13 @@ import {
   type DeckRowWithNeed,
 } from '~/domain/decklist';
 import { deckFormat, type DeckLibrary, type SavedDeck } from '~/domain/decks';
-import type { FirstPrinting } from '~/domain/preconLedger';
 import type { SetKey } from '~/domain/types';
 import { formatUsd } from '~/ui/format';
 import { useToast } from '~/ui/toastContext';
 
 import { useOrphans } from '../intake/useIntake';
 
-import { DeckBanner, DeckThumbs } from './DeckBanner';
+import { DeckBanner, DeckThumbs, type PrintingsOf } from './DeckBanner';
 import { DeckPrintingsDialog } from './DeckPrintingsDialog';
 import { DeckMenu } from './DeckMenu';
 import { useIsPhone } from './useIsPhone';
@@ -61,8 +60,8 @@ type Props = {
   library: DeckLibrary;
   loading: boolean;
   lookup: Map<SetKey, DeckLookupSet>;
-  /** A card's printing number, for finding its art. */
-  printingOf: FirstPrinting;
+  /** A card's printings, for finding its art. */
+  printingsOf: PrintingsOf;
   /** Everything owned — binder, bulk box and built decks alike. */
   owned: OwnedLookup;
   /** The same, per home and printing. */
@@ -124,7 +123,7 @@ export function SavedDecks({
   library,
   loading,
   lookup,
-  printingOf,
+  printingsOf,
   owned,
   homes,
   unhoused,
@@ -227,7 +226,7 @@ export function SavedDecks({
         holdings={holdings.get(deck.id)}
         homes={homes}
         lookup={lookup}
-        printingOf={printingOf}
+        printingsOf={printingsOf}
         owned={owned}
         pullable={pullable}
         expanded={expandedId === deck.id}
@@ -353,7 +352,7 @@ type ItemProps = {
   holdings: Map<string, Homes> | undefined;
   homes: HomeLookup;
   lookup: Map<SetKey, DeckLookupSet>;
-  printingOf: FirstPrinting;
+  printingsOf: PrintingsOf;
   owned: OwnedLookup;
   pullable: OwnedLookup;
   expanded: boolean;
@@ -725,7 +724,7 @@ function SavedDeckItem({
   holdings,
   homes,
   lookup,
-  printingOf,
+  printingsOf,
   owned,
   pullable,
   expanded,
@@ -848,7 +847,7 @@ function SavedDeckItem({
     <li className={styles.item} data-status={status.state}>
       <div className={styles.row}>
         {phone && (
-          <DeckBanner deck={deck} printingOf={printingOf} onClick={onToggle}>
+          <DeckBanner deck={deck} printingsOf={printingsOf} onClick={onToggle}>
             {formatBadge(styles.formatBadge)}
           </DeckBanner>
         )}
@@ -880,7 +879,7 @@ function SavedDeckItem({
               {expanded ? '▾' : '▸'}
             </span>
             <span className={styles.aspectSlot}>
-              {!phone && <DeckThumbs deck={deck} printingOf={printingOf} />}
+              {!phone && <DeckThumbs deck={deck} printingsOf={printingsOf} />}
             </span>
             <span className={styles.nameText}>{deck.name}</span>
           </button>
