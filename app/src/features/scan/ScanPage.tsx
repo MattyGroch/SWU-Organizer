@@ -33,6 +33,7 @@ import { guideRect, toScreen, type Rect, type View } from './capture';
 import styles from './ScanPage.module.css';
 import { useCamera } from './useCamera';
 import { stackEntry, usePlaceScan, type Printing } from './usePlaceScan';
+import { ScanCardDialog } from './ScanCardDialog';
 import { useScanIndex } from './useScanIndex';
 import { useScanner, type ScanResult } from './useScanner';
 
@@ -862,6 +863,7 @@ function LatestScan({
   hidden: ReadonlySet<SetKey>;
 }) {
   const [correcting, setCorrecting] = useState(false);
+  const [details, setDetails] = useState(false);
   const { chosen } = item;
   const [top] = item.result.matches;
   const fromBack = top?.entry.face === 'back' && top.entry.num === chosen.num;
@@ -998,7 +1000,13 @@ function LatestScan({
           <button type="button" className={styles.button} onClick={onRescan}>
             {item.added ? 'Undo' : 'Rescan'}
           </button>
+          {mode === 'info' && !item.question && (
+            <button type="button" className={styles.button} onClick={() => setDetails(true)}>
+              Details
+            </button>
+          )}
         </div>
+        {details && <ScanCardDialog sets={sets} card={chosen} onClose={() => setDetails(false)} />}
 
         {correcting && (
           <div className={styles.correct}>
