@@ -6,19 +6,21 @@ Live at **[swu.mattyflix.com](https://swu.mattyflix.com)** (sign-in is limited t
 
 ## Features
 
-- **Binder view** — every set laid out as binder spreads, with real card art, the playset count in each pocket, and a foil mark on foil copies. Leaders and Bases sit sideways, as they do in a pocket.
-- **Every printing tracked** — Normal, Foil, Hyperspace, Hyperspace Foil, Promo, Promo Foil, Showcase, Prestige, Prestige Foil and Prestige Serialized are counted separately, and the binder shows the most premium copy you own.
+- **Binder view** — every set laid out as binder spreads, with real card art, the playset count in each pocket, and a foil mark on foil copies. Leaders and Bases sit sideways, as they do in a pocket. The binder is a read-only showcase until you switch on **Edit**. Click a card to open it in a dialog: the art large, where it sits in the binder, the decks holding it, and every printing you own with where each copy is (binder, bulk box, a deck, or waiting to be put away), with shortcuts to its binder pocket or its row in the list.
+- **Every printing tracked** — Normal, Foil, Hyperspace, Hyperspace Foil, Promo, Promo Foil, Showcase, Prestige, Prestige Foil and Prestige Serialized are counted separately, and the binder shows the most premium copy you own. Each promo number is its own printing, and a printing can be kept out of decks.
 - **Fast filing** — keyboard-first: `+`/`−` for a card, `1`–`8` (then `9` and `0` for the promos) for a specific printing, arrows to move, `/` to search across every set. Press `?` in the app for the full list.
 - **Decks** — paste a decklist (swudb JSON, Melee, picklist or plain text) to check it against your collection and its format's rules (Premier, Eternal, Twin Suns). Save it, then construct it with a pick list in binder order; deconstruct puts the same printings back. A deck can be partly built, flagged with what's missing and whether you own it elsewhere.
 - **Precons** — owned precon decks count toward your collection and show in My decks. They stay sealed unless a deck you are building needs a card only a precon has; take it and the precon is marked as missing it, then rebuilt when that deck is put away.
-- **Card scanner** — point a phone at a card: it is recognised from the card art (every printing, including Hyperspace and Leader backs, ~99% on the right card and treatment) and either queued for your collection or looked up in your binder. It knows when a binder pocket is already full — "add to bulk" — and when a better printing should bump a weaker copy out.
+- **Card scanner** — point a phone at a card: it is recognised from the card art (every printing, including Hyperspace and Leader backs, ~99% on the right card and treatment) and either queued for your collection or looked up. Quick Scan shows how many copies you own and where each printing's copies are, decks included, and a _Details_ button opens the full card dialog. It knows when a binder pocket is already full — "add to bulk" — and when a better printing should bump a weaker copy out.
 - **Intake** — a review queue for cards entering the collection (scanned cards, or a deck bought built): check each copy's printing before it counts.
 - **Put away** — after you commit an intake batch, a guided walk-through (it can read each step aloud) takes the cards to their binder pockets, sorted into piles, and sets aside the ones that need a decision.
+- **Everything** — one list of every printing you own and where each copy is, sortable and filterable, with a CSV export.
+- **History and restore points** — a log of every change to your collection and decks on the device, kept for 90 days, with undo for a single change or a whole action. Restore points are saved automatically (daily, and before risky actions) and can be restored from the account menu.
 - **Stats** — collection value and progress, per set and per printing, plus pack math for what opening packs is expected to yield, and a display case that shows off your best cards.
 - **Share link** — from the account menu, create a read-only link to your binders, list, bulk box and stats. Anyone with it can look, no sign-in needed; it shows the collection as it is now, hidden sets stay hidden, and you can revoke it.
 - **Bulk edit, import and backup** — fill or clear whatever the filters show; import SW-Unlimited, SWUDB or Hyperspace Vault exports; download a full backup (decks included) and restore it with add / only-missing / keep-higher / replace options.
 - **Cloud sync** — sign in with Google to keep every device in step; offline changes sync later, and edits on two devices merge.
-- **Works on a phone, and offline** — on small screens the binder becomes a searchable list with the selected card's controls at hand. Add it to your home screen to install it as an app; after one visit it opens, and scans, without a connection.
+- **Works on a phone, and offline** — on small screens the binder becomes a searchable list, and tapping a card opens its dialog. Add it to your home screen to install it as an app; after one visit it opens, and scans, without a connection. The footer shows the app version and links to its release notes.
 
 ## Repository layout
 
@@ -37,8 +39,10 @@ Live at **[swu.mattyflix.com](https://swu.mattyflix.com)** (sign-in is limited t
 ## Development
 
 ```bash
+npm ci                       # at the repo root
+npm ci --prefix server
 cd app
-npm ci
+npm ci --allow-remote=all    # the SheetJS tarball (xlsx) is a remote dependency
 npm run dev        # http://localhost:5173
 npm test           # unit and integration tests
 npm run typecheck
@@ -52,7 +56,6 @@ The app works fully on its own — everything is stored in the browser. To try c
 
 ```bash
 cd server
-npm ci
 npm run dev        # http://localhost:3001 — reads server/.env
 ```
 
@@ -75,11 +78,13 @@ npm test                   # pipeline tests
 
 ## Deployment
 
-`docker-compose.yml` runs two containers behind Traefik on one host: the app (`Dockerfile`, nginx on port 8080) and the API (`server/Dockerfile`, port 3001, SQLite on a mounted volume). Traefik sends `/api` to the API and everything else to the app. Production runs it as a Portainer stack that tracks `main`. The app runs the image published to Docker Hub on every merge to `main`, and once that is published CI calls the stack's Portainer webhook, which redeploys within minutes (Watchtower on the host is a fallback). Settings are the stack's environment variables in Portainer; to run compose by hand, put them in a `.env` next to the compose file (template: `.env.example`).
+`docker-compose.yml` runs two containers behind Traefik on one host: the app (`Dockerfile`, nginx on port 8080) and the API (`server/Dockerfile`, port 3001, SQLite on a mounted volume). Traefik sends `/api` to the API and everything else to the app. Settings are the stack's environment variables in Portainer; to run compose by hand, put them in a `.env` next to the compose file (template: `.env.example`).
 
-Full steps — everyday deploys, trying a branch, pinning a tag to roll back: [`docs/deploy.md`](docs/deploy.md).
+There are two Portainer stacks. **Beta** (`swu-beta.mattyflix.com`) tracks `main`: every merge publishes the image to Docker Hub and CI calls the beta stack's webhook, so it redeploys within minutes, against its own copy of the data. **Production** is pinned to a release tag (`vX.Y.Z`) and changes only when that tag is promoted by hand, so a merge never reaches it on its own.
 
-`.github/workflows/docker-publish.yml` publishes the app image on every push to `main` and every release tag, and `.github/workflows/checks.yml` runs every type check, lint and test on pull requests.
+Full steps — everyday deploys, snapshots, promoting a release tag, rolling back: [`docs/deploy.md`](docs/deploy.md).
+
+`.github/workflows/docker-publish.yml` publishes the app image on every push to `main` and every release tag (each promotion gets a tag and a GitHub Release), and `.github/workflows/checks.yml` runs every type check, lint and test on pull requests.
 
 ## Legal
 
