@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { db } from '~/data/db';
 import { parseSetCatalog, toLoadedSet } from '~/domain/catalog';
+import { createSavedDeck } from '~/domain/decks';
 import type { ScanResult } from './useScanner';
 
 // The camera, index and frame loop are replaced; everything after "a card was recognised" is real.
@@ -673,6 +674,75 @@ describe('ScanPage', () => {
       // No Intake and nothing to put away: it was filed as it was scanned.
       expect(await db.intakeLines.count()).toBe(0);
       expect(await stack()).toEqual([]);
+    });
+
+    it('lists every printing owned, in any set, with where its copies are, decks included', async () => {
+      await db.ledger.clear();
+      const deck = createSavedDeck(
+        [
+          {
+            role: 'leader',
+            setKey: 'SOR',
+            baseNumber: 1,
+            count: 1,
+            name: 'L',
+            price: 0,
+            ambiguous: false,
+          },
+          {
+            role: 'base',
+            setKey: 'SOR',
+            baseNumber: 2,
+            count: 1,
+            name: 'B',
+            price: 0,
+            ambiguous: false,
+          },
+        ],
+        { name: 'Leia Aggro', physical: false, copies: 1, sourceText: '' },
+        { makeId: () => 'd1' },
+      );
+      if (!deck.ok) throw new Error('deck');
+      await db.deckLibrary.put({
+        id: 'library',
+        json: JSON.stringify({ customDecks: [deck.deck], preconOwnership: {} }),
+        updatedAt: 1,
+      });
+      const home = (setKey: string, num: string, variant: string, where: string, count: number) =>
+        db.ledger.put({
+          id: `${setKey}:${num}@${where}`,
+          setKey,
+          base: setKey === 'SOR' ? 59 : 200,
+          num,
+          variant,
+          home: where,
+          count,
+          updatedAt: 1,
+        } as never);
+      // Both Normal copies are out in a deck, and a Hyperspace one is in a SHD binder.
+      await home('SOR', '059', 'normal', 'deck:d1:main', 2);
+      await home('SHD', '200', 'normal', 'binder', 1);
+      renderPage([['SHD', shd]]);
+      await waitFor(() => expect(fire).not.toBeNull());
+      await act(async () => {
+        fire!({
+          matches: [match('059', 59, 'normal', 10), match('080', 80, 'normal', 90)],
+          at: 1,
+          afterGap: true,
+          tooClose: false,
+        });
+      });
+      expect(await screen.findByText('You own 3 copies')).toBeInTheDocument();
+      expect(screen.getByText('2 × SOR #059 · Normal')).toBeInTheDocument();
+      expect(screen.getByText('2 Leia Aggro')).toBeInTheDocument();
+      expect(screen.getByText('1 × SHD #200 · Normal')).toBeInTheDocument();
+      expect(screen.getByText('1 Binder')).toBeInTheDocument();
+    });
+
+    it('says so when the card is not owned yet', async () => {
+      await db.ledger.clear();
+      await scan('059', 'normal');
+      expect(await screen.findByText('You don’t own this card yet')).toBeInTheDocument();
     });
 
     it('says bulk box when the pocket already has a playset', async () => {
