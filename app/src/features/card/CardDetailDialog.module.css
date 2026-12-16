@@ -17,14 +17,33 @@
   background: rgb(0 0 0 / 0.6);
 }
 
-/* The card scrolls; the buttons stay put. */
+/* The card scrolls; the buttons stay put. Art beside the details, above them on a phone. */
 .body {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: var(--space-4);
+  align-items: flex-start;
   min-height: 0;
   padding: var(--space-4);
   overflow-y: auto;
+}
+
+/* Whole card, whatever its shape: a Leader or Base is landscape and keeps its width. */
+.art {
+  flex: 0 1 280px;
+  width: 280px;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border-radius: var(--radius-lg);
+}
+
+.details {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .actions {

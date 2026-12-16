@@ -7,6 +7,8 @@ import { unhouseFromPocket } from '~/data/unhoused';
 import {
   setNameWithoutKey,
   toSearchCatalog,
+  artNumber,
+  artUrl,
   variantForHotkey,
   variantLabel,
   type LoadedSet,
@@ -90,6 +92,13 @@ type Props = {
   /** Base number from `?card=` — selected on arrival and paged to. */
   selectCard?: number;
 };
+
+/** The picture for a card's dialog: its plain printing, or the first one it has. */
+function detailArt(set: LoadedSet, base: number): string | undefined {
+  const printings = set.printingsByBase.get(base) ?? [];
+  const printing = printings.find((p) => p.variant === 'normal') ?? printings[0];
+  return printing ? artUrl(set.setKey, artNumber(printings, printing)) : undefined;
+}
 
 export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props) {
   const navigate = useInventoryNavigate();
@@ -727,6 +736,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
       {detailOpen && binder.active && (
         <CardDetailDialog
           label={binder.active.card.Name}
+          artSrc={detailArt(set, binder.active.card.Number)}
           onGoToBinder={
             view === 'binder'
               ? undefined
