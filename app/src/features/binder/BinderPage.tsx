@@ -33,6 +33,8 @@ import {
 import { CardTable } from './CardTable';
 import { CollectionProgress } from './CollectionProgress';
 import { FilterBar } from './FilterBar';
+import { CardCopies } from '~/features/card/CardCopies';
+import { CardDetailDialog } from '~/features/card/CardDetailDialog';
 import { SelectedCardPanel } from './SelectedCardPanel';
 import { BuyListDialog } from './BuyListDialog';
 import { SetVisibility } from './SetVisibility';
@@ -98,6 +100,11 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
    * changing it by hand is a failsafe behind the Edit toggle. A shared binder has none.
    */
   const [editing, setEditing] = useState(false);
+  /**
+   * The card detail dialog. Only a click or tap opens it: arrow keys and a `?card=` link
+   * select a card without covering the pocket they point at.
+   */
+  const [detailOpen, setDetailOpen] = useState(false);
   const readOnly = shared || !editing;
   const binder = useBinder(set);
   const ownership = useSetOwnership(set.setKey);
@@ -398,7 +405,10 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
     const onKeyDown = (event: KeyboardEvent) => {
       // A modal (import, mass edit) owns the keyboard: without this, `]` or Shift+−
       // pressed inside one would change set or clear a slot in the binder behind it.
-      if (document.querySelector('dialog[open]')) return;
+      // The card dialog is the exception: it is the selected card, so the editing keys and
+      // arrows keep working under it, and Escape just closes it.
+      const open = document.querySelector('dialog[open]');
+      if (open && !open.hasAttribute('data-card-detail')) return;
       const intent = resolveShortcut(event, {
         typing: isTypingTarget(event.target),
         hasSelection: binder.active !== null,
@@ -419,6 +429,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
         case 'submitSearch':
           break;
         case 'clearSelection': {
+          if (open) break;
           binder.clearSelection();
           // The deselected cell keeps DOM focus, and with it the purple focus ring — so it
           // still looked selected. Arrows do nothing without a selection, so there is no
@@ -488,13 +499,23 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
     </dl>
   );
 
+  const openCard = (card: Card) => {
+    binder.selectCard(card);
+    setDetailOpen(true);
+  };
+  const openNumber = (base: number) => {
+    binder.selectNumber(base);
+    setDetailOpen(true);
+  };
+
   const table = (
     // Keyed by set so each set's list opens at its own scroll position.
     <CardTable
       key={set.setKey}
       rows={rows}
       selectedBase={binder.active?.card.Number ?? null}
-      onSelect={binder.selectNumber}
+      revealBase={selectCard}
+      onSelect={openNumber}
       decks={deckHolds}
       initialScrollTop={readPosition(set.setKey).listTop}
       onScrollTopChange={(listTop) => rememberPosition(set.setKey, { listTop })}
@@ -703,39 +724,61 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
         />
       )}
 
-      <div className={styles.panelSlot} data-active={binder.active !== null}>
-        <SelectedCardPanel
-          set={set}
-          active={binder.active}
-          counts={ownedFor(ownership, binder.active?.card.Number)}
-          held={(binder.active && held.get(binder.active.card.Number)) || NO_HOMES}
-          decks={(binder.active && deckHolds.get(binder.active.card.Number)) || NO_DECKS}
-          quota={
-            binder.active
-              ? quotaForCard({
-                  type: binder.active.card.Type,
-                  maxCopies: binder.active.card.MaxCopies,
-                })
-              : 0
-          }
-          onAdjust={readOnly ? undefined : adjustDefault}
-          onAdjustPrinting={readOnly ? undefined : adjustPrinting_}
-          onToggleKeepOut={readOnly ? undefined : toggleKeepOut}
-          linkDecks={!shared}
-          promoArt={
-            binder.active
-              ? promoArt?.[promoArtKey(set.setKey, binder.active.card.Number)]
-              : undefined
-          }
-          onChoosePromoArt={
-            readOnly
+      {detailOpen && binder.active && (
+        <CardDetailDialog
+          label={binder.active.card.Name}
+          onGoToBinder={
+            view === 'binder'
               ? undefined
-              : (num) =>
-                  binder.active && void writePromoArt(set.setKey, binder.active.card.Number, num)
+              : () =>
+                  void navigate({
+                    place: 'set',
+                    setKey: set.setKey,
+                    view: 'binder',
+                    card: binder.active?.card.Number,
+                  })
           }
-          onClose={binder.clearSelection}
-        />
-      </div>
+          onGoToList={
+            view === 'list'
+              ? undefined
+              : () =>
+                  void navigate({
+                    place: 'set',
+                    setKey: set.setKey,
+                    view: 'list',
+                    card: binder.active?.card.Number,
+                  })
+          }
+          onClose={() => setDetailOpen(false)}
+        >
+          <SelectedCardPanel
+            set={set}
+            active={binder.active}
+            counts={ownedFor(ownership, binder.active.card.Number)}
+            held={held.get(binder.active.card.Number) || NO_HOMES}
+            decks={deckHolds.get(binder.active.card.Number) || NO_DECKS}
+            quota={quotaForCard({
+              type: binder.active.card.Type,
+              maxCopies: binder.active.card.MaxCopies,
+            })}
+            onAdjust={readOnly ? undefined : adjustDefault}
+            onAdjustPrinting={readOnly ? undefined : adjustPrinting_}
+            onToggleKeepOut={readOnly ? undefined : toggleKeepOut}
+            linkDecks={!shared}
+            promoArt={promoArt?.[promoArtKey(set.setKey, binder.active.card.Number)]}
+            onChoosePromoArt={
+              readOnly
+                ? undefined
+                : (num) =>
+                    binder.active && void writePromoArt(set.setKey, binder.active.card.Number, num)
+            }
+          />
+          {/* The copies come from your own ledger, so a share link has none to show. */}
+          {!shared && (
+            <CardCopies sets={loadedSets} setKey={set.setKey} base={binder.active.card.Number} />
+          )}
+        </CardDetailDialog>
+      )}
 
       {/* A two-page spread is too wide for a phone, so a phone shows one page at a time,
           turned by dragging it sideways. A desktop can choose either. */}
@@ -783,7 +826,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
                 decks={deckHolds}
                 focusRequest={binder.focusRequest}
                 promoArt={promoArt}
-                onSelect={binder.selectCard}
+                onSelect={openCard}
                 singlePage={binder.viewPage}
               />
             </SwipePage>
@@ -797,7 +840,7 @@ export function BinderPage({ set, entries, view, loadedSets, selectCard }: Props
               decks={deckHolds}
               focusRequest={binder.focusRequest}
               promoArt={promoArt}
-              onSelect={binder.selectCard}
+              onSelect={openCard}
               singlePage={onePage ? binder.viewPage : undefined}
               fullWidth={onePage && zoom === 'full'}
             />

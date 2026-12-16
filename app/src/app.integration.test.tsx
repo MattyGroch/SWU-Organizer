@@ -118,6 +118,46 @@ describe('binder, end to end', () => {
     expect(location).toHaveTextContent('Column1');
   });
 
+  it('opens the card in a read-only dialog on click, and Edit adds the quantity controls', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+
+    await user.click(cell(/Director Krennic/));
+
+    const dialog = screen.getByRole('dialog', { name: 'Director Krennic' });
+    expect(within(dialog).getByLabelText('Binder location')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /^Add one/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Go to list' })).toBeInTheDocument();
+    // Already in the binder: no button to go there.
+    expect(within(dialog).queryByRole('button', { name: 'Go to binder' })).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await enterEditMode(user);
+    await user.click(cell(/Director Krennic/));
+    expect(
+      within(screen.getByRole('dialog')).getAllByRole('button', { name: /^Add one/ }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('moves the selection with arrows without opening the dialog, and Go to list jumps to the card', async () => {
+    const user = userEvent.setup();
+    const { router } = await renderApp();
+
+    await user.click(cell(/Director Krennic/));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.keyboard('{ArrowRight}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(cell(/Director Krennic/));
+    await user.click(screen.getByRole('button', { name: 'Go to list' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inventory/SOR/list'));
+    expect(router.state.location.search).toMatchObject({ card: expect.any(Number) });
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.getByRole('row', { selected: true })).toHaveTextContent('Director Krennic');
+  });
+
   it('adds a copy with the + key and persists it', async () => {
     const user = userEvent.setup();
     await renderApp();
@@ -760,7 +800,9 @@ describe('the Inventory tab remembers where it was left', () => {
 
     expect(router.state.location.pathname).toBe('/inventory/SOR/binder');
     expect(screen.getByRole('grid')).toHaveAccessibleName('Binder spread, pages 2 and 3');
-    expect(screen.getByRole('heading', { name: 'Inferno Four' })).toBeInTheDocument();
+    // Coming back reselects the card; it does not open the detail dialog over the binder.
+    expect(cell(/Inferno Four/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('returns to the List rather than the Binder', async () => {
