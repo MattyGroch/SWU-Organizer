@@ -1,0 +1,38 @@
+/* How many copies you own and where each printing's copies are. */
+.owned {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ownedTitle {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+
+.ownedList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ownedList li {
+  display: flex;
+  flex-direction: column;
+}
+
+.ownedList .muted {
+  margin-left: 0;
+}
+
+.ownedPrinting {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-sm);
+}
