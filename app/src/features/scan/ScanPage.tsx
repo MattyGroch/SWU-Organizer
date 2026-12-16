@@ -1,10 +1,7 @@
 import { Link } from '@tanstack/react-router';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { DEFAULT_HIDDEN_SETS, useHiddenSets } from '~/data/binderSettings';
-import { db } from '~/data/db';
-import { readDeckLibrary } from '~/data/deckLibrary';
 import { queueScan, sourcePrinting, unqueueScan, type ScanReceipt } from '~/data/intake';
 import { quickAdd, undoQuickAdd, type QuickAdded } from '~/data/quickAdd';
 import { dropScan, logScan, updateScan } from '~/data/stacks';
@@ -21,12 +18,13 @@ import {
   type LoadedSet,
   type VariantSlug,
 } from '~/domain/catalog';
-import { summariseCopies, type CardCopies } from '~/domain/ownedCopies';
 import { quotaForCard, type PocketRoom } from '~/domain/ownership';
 import { cardLead, type Match, type ScanEntry as IndexEntry } from '~/domain/scan/index';
 import type { SearchSuggestion } from '~/domain/search';
 import type { SetKey } from '~/domain/types';
 import { RarityBadge } from '~/features/binder/RarityBadge';
+import { OwnedCopies } from '~/features/card/OwnedCopies';
+import { useCardCopies } from '~/features/card/useCardCopies';
 import { Pocket } from '~/features/putAway/Pocket';
 import { CardSearch } from '~/features/search/CardSearch';
 import { useToast } from '~/ui/toastContext';
@@ -882,30 +880,7 @@ function LatestScan({
     ...alternatives.filter((m) => nameOf(m.entry) === nameOf(chosen)).map(asPrinting),
   ].filter((p, i, all) => all.findIndex((q) => q.setKey === p.setKey) === i);
   const position = binderLayout(chosen.base);
-  /** Every printing of this card, in any set: the same name and subtitle. */
-  const likeThis = useMemo(() => {
-    const pairs: [SetKey, number][] = [];
-    for (const [setKey, loaded] of sets) {
-      for (const [base, other] of loaded.byNumber) {
-        if (
-          other.Name === card?.Name &&
-          (other.Subtitle ?? '') === (card?.Subtitle ?? '') &&
-          other.Type === card?.Type
-        ) {
-          pairs.push([setKey, base]);
-        }
-      }
-    }
-    return pairs.length ? pairs : [[chosen.setKey, chosen.base] as [SetKey, number]];
-  }, [sets, card, chosen.setKey, chosen.base]);
-  const copies = useLiveQuery(async () => {
-    const [rows, library] = await Promise.all([
-      db.ledger.where('[setKey+base]').anyOf(likeThis).toArray(),
-      readDeckLibrary(),
-    ]);
-    const deckNames = new Map(library.customDecks.map((deck) => [deck.id, deck.name]));
-    return summariseCopies(rows, deckNames, [...sets.keys()]);
-  }, [likeThis, sets]);
+  const copies = useCardCopies(sets, chosen);
 
   return (
     <section
@@ -1076,40 +1051,6 @@ function LatestScan({
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * Quick Scan: how many of the card you own, and for each printing where its copies are,
- * including those out in decks.
- */
-function OwnedCopies({ copies }: { copies: CardCopies | undefined }) {
-  if (!copies) return null;
-  if (!copies.total) {
-    return (
-      <div className={styles.owned} role="status">
-        <p className={styles.ownedTitle}>You don’t own this card yet</p>
-      </div>
-    );
-  }
-  return (
-    <div className={styles.owned} role="status">
-      <p className={styles.ownedTitle}>
-        You own {copies.total} {copies.total === 1 ? 'copy' : 'copies'}
-      </p>
-      <ul className={styles.ownedList}>
-        {copies.printings.map((p) => (
-          <li key={`${p.setKey}:${p.num}`}>
-            <span className={styles.ownedPrinting}>
-              {p.count} × {p.setKey} #{p.num} · {variantLabel(p.variant)}
-            </span>
-            <span className={styles.muted}>
-              {p.places.map((place) => `${place.count} ${place.label}`).join(' · ')}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

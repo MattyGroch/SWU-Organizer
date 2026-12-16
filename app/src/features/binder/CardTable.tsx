@@ -17,6 +17,8 @@ const OVERSCAN = 8;
 type Props = {
   rows: CardRow[];
   selectedBase: number | null;
+  /** Scrolls this card's row into view, and again if it changes: arriving from "Go to list". */
+  revealBase?: number;
   onSelect: (base: number) => void;
   /** Base number → the built decks holding it, named in the ⇠ badge's tooltip. */
   decks: ReadonlyMap<number, readonly DeckHold[]>;
@@ -38,6 +40,7 @@ type Props = {
 export function CardTable({
   rows,
   selectedBase,
+  revealBase,
   onSelect,
   decks,
   initialScrollTop = 0,
@@ -60,6 +63,19 @@ export function CardTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [viewportHeight, setViewportHeight] = useState(600);
+
+  // Centres the revealed card's row, so it is not left under the header or off screen.
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element || revealBase === undefined) return;
+    const at = rows.findIndex((row) => row.base === revealBase);
+    if (at < 0) return;
+    const height = element.clientHeight || viewportHeight;
+    element.scrollTop = Math.max(0, at * ROW_HEIGHT - (height - ROW_HEIGHT) / 2);
+    setScrollTop(element.scrollTop);
+    // Only when the card asked for changes; scrolling and filtering afterwards are the user's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealBase]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -215,14 +231,18 @@ export function CardTable({
                   )}
                   {row.inBinder}/{row.quota}
                 </td>
-                <td className={`${styles.numericCol} ${styles.countCol} ${styles.wideOnly}`}>{row.inBulk || ''}</td>
+                <td className={`${styles.numericCol} ${styles.countCol} ${styles.wideOnly}`}>
+                  {row.inBulk || ''}
+                </td>
                 <td
                   className={`${styles.numericCol} ${styles.countCol} ${styles.wideOnly}`}
                   title={row.inDecks ? allDecksTitle(decks.get(row.base) ?? []) : undefined}
                 >
                   {row.inDecks || ''}
                 </td>
-                <td className={`${styles.numericCol} ${styles.countCol} ${styles.wideOnly}`}>{row.needed || ''}</td>
+                <td className={`${styles.numericCol} ${styles.countCol} ${styles.wideOnly}`}>
+                  {row.needed || ''}
+                </td>
                 <td className={`${styles.numericCol} ${styles.wideOnly}`}>
                   {row.value ? formatUsd(row.value) : ''}
                 </td>
