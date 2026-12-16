@@ -162,3 +162,69 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* Several numbers of one variant (promos) folded into one badge that opens to each. */
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.group[data-open='true'] {
+  flex-basis: 100%;
+}
+
+.groupButton {
+  composes: ui-btn from global;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-xs);
+}
+
+button.groupButton {
+  cursor: pointer;
+}
+
+.group[data-owned='true'] > .groupButton {
+  border-color: var(--color-success);
+}
+
+.groupButton[aria-expanded='true'] {
+  border-color: var(--color-accent);
+}
+
+.groupCount {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.nested {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 760px) {
+  .groupButton {
+    justify-content: center;
+    min-height: 40px;
+  }
+
+  .nested {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  }
+}
