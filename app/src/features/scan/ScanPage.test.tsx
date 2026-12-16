@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -737,6 +737,33 @@ describe('ScanPage', () => {
       expect(screen.getByText('2 Leia Aggro')).toBeInTheDocument();
       expect(screen.getByText('1 × SHD #200 · Normal')).toBeInTheDocument();
       expect(screen.getByText('1 Binder')).toBeInTheDocument();
+    });
+
+    it('opens the card in the same dialog as the Binder, read-only, with a way on to binder or list', async () => {
+      await db.ledger.clear();
+      await db.ledger.put({
+        id: 'SOR:059@binder',
+        setKey: 'SOR',
+        base: 59,
+        num: '059',
+        variant: 'normal',
+        home: 'binder',
+        count: 1,
+        updatedAt: 1,
+      });
+      await scan('059', 'normal');
+      await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+
+      const dialog = screen.getByRole('dialog', { name: '2-1B Surgical Droid' });
+      expect(within(dialog).getByLabelText('Binder location')).toBeInTheDocument();
+      expect(await within(dialog).findByText('You own 1 copy')).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Go to binder' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Go to list' })).toBeInTheDocument();
+      // Quick Scan has its own Add; the dialog never edits.
+      expect(within(dialog).queryByRole('button', { name: /^Add one/ })).not.toBeInTheDocument();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('says so when the card is not owned yet', async () => {
