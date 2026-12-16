@@ -83,7 +83,11 @@ export function SelectedCardPanel({
   const deckOrder = [...exact].sort(
     (a, b) => Number(keptOut.has(a.num)) - Number(keptOut.has(b.num)),
   );
-  const byNum = several ? pocketByNum(counts, pocket.byVariant, deckOrder) : undefined;
+  // The per-number split exists only when you hold a promo, or one variant under several
+  // numbers (`indexOwnership` drops it otherwise). Without it every printing reads 0, so
+  // count by variant instead, as a card with no promos does.
+  const byNum =
+    several && counts.binderByNum ? pocketByNum(counts, pocket.byVariant, deckOrder) : undefined;
   const owns = (p: Printing) =>
     (counts.byNum ? (counts.byNum[p.num] ?? 0) : (counts.byVariant[p.variant] ?? 0)) > 0;
 
