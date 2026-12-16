@@ -82,6 +82,16 @@ describe('SelectedCardPanel promo versions', () => {
     expect(promos[1]).toHaveTextContent('1');
   });
 
+  it('counts the printings you hold when you own none of the promos', () => {
+    // Two promo numbers put the strip in per-number mode, but nothing owned is a promo.
+    panel(39, [{ base: 39, num: '039', variant: 'normal', count: 2 }]);
+    const normal = chips().find((li) => /Normal/.test(li.textContent ?? ''))!;
+    expect(normal).toHaveTextContent('2 in binder');
+    const promos = chips().filter((li) => /Promo/.test(li.textContent ?? ''));
+    expect(promos).toHaveLength(2);
+    for (const promo of promos) expect(promo).toHaveTextContent('0 in binder');
+  });
+
   it('keeps the single strip for a card with one promo', () => {
     panel(40, [{ base: 40, num: 'LOFOP-01', variant: 'promo', count: 1 }]);
     expect(
