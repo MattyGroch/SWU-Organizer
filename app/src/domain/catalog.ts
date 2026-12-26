@@ -265,6 +265,44 @@ export function exactShortLabel(printing: Printing, among: readonly Printing[]):
   return variantShortLabel(printing.variant);
 }
 
+const isPromoVariant = (variant: VariantSlug) => variant === 'promo' || variant === 'promo-foil';
+
+/**
+ * Whether a copy read as `variant` could be one of several promo versions, which only the
+ * person holding it can tell apart. A single promo and its foil don't count: that is only
+ * the finish, which has its own button. `exact` is the card's `exactByBase` list.
+ */
+export function needsPromoChoice(exact: readonly Printing[], variant: VariantSlug): boolean {
+  if (!isPromoVariant(variant)) return false;
+  return ['promo', 'promo-foil'].some((v) => exact.filter((p) => p.variant === v).length > 1);
+}
+
+/**
+ * `artNumber` over a card's exact printings. An `F` twin (`C25-5F`) shows its plain promo's
+ * picture. Any other promo number, a foil's own like `SECOP-27` included, has its own.
+ */
+export function exactArtNumber(exact: readonly Printing[], printing: Printing): string {
+  if (!isPromoVariant(printing.variant)) return artNumber(exact, printing);
+  const plain = printing.num.replace(/F$/, '');
+  return plain !== printing.num && exact.some((p) => p.num === plain) ? plain : printing.num;
+}
+
+/**
+ * `finishCounterpart` over a card's exact printings: `CST-002` pairs with `CST-002F`, not
+ * with whichever Promo Foil comes first.
+ */
+export function exactFinishCounterpart(
+  exact: readonly Printing[],
+  printing: Printing,
+): Printing | undefined {
+  if (isPromoVariant(printing.variant)) {
+    const twin = printing.num.endsWith('F') ? printing.num.slice(0, -1) : `${printing.num}F`;
+    const found = exact.find((p) => p.num === twin && p.variant !== printing.variant);
+    if (found) return found;
+  }
+  return finishCounterpart(exact, printing.variant);
+}
+
 /**
  * The printing a searched number names: `431` is the card's Hyperspace, `15` with promo
  * set `SOROP` its weekly-play promo. A number shared by a printing and its foil sibling

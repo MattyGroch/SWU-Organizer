@@ -101,6 +101,28 @@ const shd = toLoadedSet(
   new Map(),
 );
 
+/** A card given out as two different promos, each also in foil. */
+const ash = toLoadedSet(
+  parseSetCatalog({
+    setKey: 'ASH',
+    label: 'ASH',
+    cards: [
+      {
+        base: 59,
+        name: 'Leia Organa',
+        type: 'Unit',
+        aspects: [],
+        printings: [
+          { num: '059', variant: 'normal' },
+          { num: 'P26-238', variant: 'promo', aliases: ['CST-002'] },
+          { num: 'P26-238F', variant: 'promo-foil', aliases: ['CST-002F'] },
+        ],
+      },
+    ],
+  }),
+  new Map(),
+);
+
 /** The page, with SOR and any `more` sets. */
 function renderPage(more: [string, ReturnType<typeof toLoadedSet>][] = []) {
   const root = createRootRoute();
@@ -656,6 +678,60 @@ describe('ScanPage', () => {
     expect(retry).toHaveBeenCalled();
     expect(resume).not.toHaveBeenCalled();
     expect(await db.intakeLines.count()).toBe(0);
+  });
+
+  describe('a card with several promo versions', () => {
+    const scanLeia = async () => {
+      renderPage([['ASH', ash]]);
+      await waitFor(() => expect(fire).not.toBeNull());
+      await act(async () => {
+        fire!({
+          matches: [
+            {
+              ...match('P26-238', 59, 'promo', 10),
+              entry: { setKey: 'ASH', num: 'P26-238', base: 59, variant: 'promo' },
+            },
+          ],
+          at: 1,
+          afterGap: true,
+          tooClose: false,
+        });
+      });
+      return screen.findByRole('dialog', { name: 'Which Leia Organa is this?' });
+    };
+    const lines = async () => (await db.intakeLines.toArray()).map((l) => [l.num, l.variant]);
+
+    it('asks which one, with a picture of each, and adds nothing until answered', async () => {
+      const dialog = await scanLeia();
+      const pictures = [...dialog.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+      // The foils have no picture of their own: each shows its plain promo's.
+      expect(pictures).toEqual([
+        '/card-art/P26/238.png',
+        '/card-art/CST/002.png',
+        '/card-art/P26/238.png',
+        '/card-art/CST/002.png',
+      ]);
+      expect(await lines()).toEqual([]);
+      expect(active).toBe(false);
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Promo CST-002' }));
+      await waitFor(async () => expect(await lines()).toEqual([['CST-002', 'promo']]));
+      expect(await stack()).toEqual([['CST-002', 'binder', null]]);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      // The foil button stays with the version picked.
+      await userEvent.click(screen.getByRole('button', { name: /Foil$/ }));
+      await waitFor(async () => expect(await lines()).toEqual([['CST-002F', 'promo-foil']]));
+    });
+
+    it('can be put off and reopened', async () => {
+      const dialog = await scanLeia();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Not now' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(await lines()).toEqual([]);
+      await userEvent.click(screen.getByRole('button', { name: 'Choose version' }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 
   describe('Quick Scan', () => {

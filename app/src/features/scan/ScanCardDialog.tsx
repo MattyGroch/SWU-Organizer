@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { artNumber, artUrl, type LoadedSet } from '~/domain/catalog';
+import { artUrl, exactArtNumber, type LoadedSet } from '~/domain/catalog';
 import { decksHoldingInSet, heldInSet } from '~/domain/deckBuild';
 import { NO_HOMES, ownedFor, quotaForCard } from '~/domain/ownership';
 import type { SetKey } from '~/domain/types';
@@ -37,7 +37,7 @@ export function ScanCardDialog({ sets, card: scanned, onClose }: Props) {
   );
   if (!set || !card) return null;
 
-  const printings = set.printingsByBase.get(card.Number) ?? [];
+  const printings = set.exactByBase.get(card.Number) ?? [];
   const shown = printings.find((p) => p.num === scanned.num) ?? printings[0];
   const goTo = (view: 'binder' | 'list') => () =>
     void navigate({ place: 'set', setKey: scanned.setKey, view, card: card.Number });
@@ -45,7 +45,7 @@ export function ScanCardDialog({ sets, card: scanned, onClose }: Props) {
   return (
     <CardDetailDialog
       label={card.Name}
-      artSrc={shown ? artUrl(scanned.setKey, artNumber(printings, shown)) : undefined}
+      artSrc={shown ? artUrl(scanned.setKey, exactArtNumber(printings, shown)) : undefined}
       onGoToBinder={goTo('binder')}
       onGoToList={goTo('list')}
       onClose={onClose}
