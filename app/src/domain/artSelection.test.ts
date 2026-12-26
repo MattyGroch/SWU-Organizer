@@ -48,6 +48,17 @@ function owned(
   );
 }
 
+const promoted: CatalogCard = {
+  base: 59,
+  name: 'Leia Organa',
+  type: 'Unit',
+  aspects: [],
+  printings: [
+    { num: 'P26-238', variant: 'promo' },
+    { num: 'P26-238F', variant: 'promo-foil' },
+  ],
+};
+
 describe('isLandscapeArt', () => {
   it('identifies the types printed in landscape', () => {
     // Verified against the CDN: Leaders and Bases are 1560x1117, everything else is
@@ -191,6 +202,7 @@ describe('selectArtPrinting', () => {
     expect(selectArtPrinting(adiGallia, owned([['prestige-foil', 1]])).fullFoil).toBe(true);
     expect(selectArtPrinting(adiGallia, owned([['prestige-serialized', 1]])).fullFoil).toBe(true);
     expect(selectArtPrinting(krennic, owned([['showcase', 1]])).fullFoil).toBe(true);
+    expect(selectArtPrinting(promoted, owned([['promo-foil', 1]])).fullFoil).toBe(true);
   });
 
   it('keeps the matte text box on other foils, and on a plain Prestige beside one', () => {

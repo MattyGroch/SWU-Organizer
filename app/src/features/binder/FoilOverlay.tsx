@@ -13,7 +13,7 @@ type Props = {
   number: string | number;
   /** The picture the foil sits on; undefined when there is no art, so no mask applies. */
   artNumber: string | undefined;
-  /** Prestige and Showcase foils are foil edge to edge, text box included. */
+  /** Promo, Prestige and Showcase foils are painted edge to edge, text box included. */
   fullFoil: boolean;
 };
 
@@ -44,7 +44,7 @@ export function FoilOverlay({
           '--foil-seed': (parseInt(String(number), 10) || 0) % 7,
           // Off the matte text boxes, which sit where the card's layout puts them. Not
           // over the text layout (no art), and not on Prestige and Showcase, which are
-          // foil edge to edge.
+          // foil edge to edge, or Promos, whose layouts vary too much for one mask.
           ...(artNumber &&
             !fullFoil && {
               maskImage: foilMask({ type, hasSubtitle, aspects, artNumber, fortification }),
