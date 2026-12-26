@@ -94,14 +94,14 @@ export type ArtChoice = {
    */
   foil: boolean;
   /**
-   * True when the art shown is a Prestige or Showcase you own in foil. Those are foil edge
+   * True when the art shown is a Promo, Prestige or Showcase you own in foil. Those are foil edge
    * to edge, text box included, where other foils keep a matte text box.
    */
   fullFoil: boolean;
 };
 
 /** Treatments whose foil printings are foil across the whole card. */
-const FULL_FOIL_TREATMENTS: ReadonlySet<Treatment> = new Set(['prestige', 'showcase']);
+const FULL_FOIL_TREATMENTS: ReadonlySet<Treatment> = new Set(['promo', 'prestige', 'showcase']);
 
 /** Does an owned printing of this treatment have a foil finish? */
 function ownsFoilOf(card: CatalogCard, counts: OwnedCounts, treatment: Treatment): boolean {
