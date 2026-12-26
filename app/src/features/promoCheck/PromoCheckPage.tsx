@@ -9,10 +9,10 @@ import { rebuildLedger } from '~/data/ledger';
 import { restoreCard } from '~/data/pocket';
 import {
   artUrl,
+  exactArtNumber,
   exactLabel,
   exactShortLabel,
   type LoadedSet,
-  type Printing,
 } from '~/domain/catalog';
 import { binderLayout } from '~/domain/binder';
 import { cardKey, deckHoldings } from '~/domain/deckBuild';
@@ -118,13 +118,7 @@ export function PromoCheckPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
   const position = Math.min(total, total - queue.length + 1);
   const where = whereLines(current, decks.get(cardKey(current.setKey, current.base)) ?? []);
   const showPicker = current.total === 1;
-  // An `F` twin (`C25-5F`) has no picture of its own: it shows its plain promo's. Any other
-  // number, a foil's own like `SECOP-27`, is its own picture.
   const allPrintings = sets.get(current.setKey)?.exactByBase.get(current.base) ?? [];
-  const pictureFor = (option: Printing) => {
-    const plain = option.num.replace(/F$/, '');
-    return option.num !== plain && allPrintings.some((p) => p.num === plain) ? plain : option.num;
-  };
 
   const setCount = (num: string, next: number) => {
     const out: Record<string, number> = { ...counts, [num]: Math.max(0, next) };
@@ -203,7 +197,7 @@ export function PromoCheckPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
               <>
                 <img
                   className={`${styles.art} ${landscape ? styles.landscape : ''}`}
-                  src={artUrl(current.setKey, pictureFor(option))}
+                  src={artUrl(current.setKey, exactArtNumber(allPrintings, option))}
                   alt=""
                   loading="lazy"
                 />

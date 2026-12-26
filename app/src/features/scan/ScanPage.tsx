@@ -7,14 +7,16 @@ import { quickAdd, undoQuickAdd, type QuickAdded } from '~/data/quickAdd';
 import { dropScan, logScan, updateScan } from '~/data/stacks';
 import { binderLayout, pageSide } from '~/domain/binder';
 import {
-  artNumber,
   artUrl,
+  exactArtNumber,
+  exactFinishCounterpart,
+  exactLabel,
+  exactShortLabel,
+  needsPromoChoice,
   toSearchCatalog,
-  finishCounterpart,
   printingForNumber,
   variantAxes,
   variantLabel,
-  variantShortLabel,
   type LoadedSet,
   type VariantSlug,
 } from '~/domain/catalog';
@@ -22,6 +24,7 @@ import { quotaForCard, type PocketRoom } from '~/domain/ownership';
 import { cardLead, type Match, type ScanEntry as IndexEntry } from '~/domain/scan/index';
 import type { SearchSuggestion } from '~/domain/search';
 import type { SetKey } from '~/domain/types';
+import { isLandscapeArt } from '~/domain/artSelection';
 import { RarityBadge } from '~/features/binder/RarityBadge';
 import { OwnedCopies } from '~/features/card/OwnedCopies';
 import { useCardCopies } from '~/features/card/useCardCopies';
@@ -33,6 +36,7 @@ import { guideRect, toScreen, type Rect, type View } from './capture';
 import styles from './ScanPage.module.css';
 import { useCamera } from './useCamera';
 import { stackEntry, usePlaceScan, type Printing } from './usePlaceScan';
+import { PromoPickDialog } from './PromoPickDialog';
 import { ScanCardDialog } from './ScanCardDialog';
 import { useScanIndex } from './useScanIndex';
 import { useScanner, type ScanResult } from './useScanner';
@@ -71,7 +75,7 @@ type Item = {
   /** What is recorded for this scan — the top match, or the user's correction. */
   chosen: Printing;
   /** Set while the scan is waiting for the user: unsure which card, or which set. */
-  question: 'card' | 'set' | 'wrongSet' | null;
+  question: 'card' | 'set' | 'wrongSet' | 'promo' | null;
   receipt: ScanReceipt | null;
   /**
    * Set when the card's binder pocket was already full: `full` (no better than what is
@@ -231,10 +235,16 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
   const asFound = useCallback(
     (printing: Printing): Printing => {
       if (!foilsRef.current || variantAxes(printing.variant).finish !== 'plain') return printing;
-      const printings = sets.get(printing.setKey)?.printingsByBase.get(printing.base) ?? [];
-      const foil = finishCounterpart(printings, printing.variant);
+      const printings = sets.get(printing.setKey)?.exactByBase.get(printing.base) ?? [];
+      const foil = exactFinishCounterpart(printings, printing);
       return foil ? { ...printing, num: foil.num, variant: foil.variant } : printing;
     },
+    [sets],
+  );
+
+  /** Whether the person has to say which promo version this is before it is recorded. */
+  const unsurePromo = useCallback(
+    (p: Printing) => needsPromoChoice(sets.get(p.setKey)?.exactByBase.get(p.base) ?? [], p.variant),
     [sets],
   );
 
@@ -314,19 +324,23 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
           setRunnerUp = true;
         }
       }
+      const chosen = asFound(asPrinting({ entry: pick }));
       const question: Item['question'] = outOfSet
         ? 'wrongSet'
         : wanted
           ? setRunnerUp && setLead < CARD_MARGIN
             ? 'card'
-            : null
+            : unsurePromo(chosen)
+              ? 'promo'
+              : null
           : reprint
             ? 'set'
             : runnerUp && cardLead(result.matches) < CARD_MARGIN
               ? 'card'
-              : null;
+              : unsurePromo(chosen)
+                ? 'promo'
+                : null;
 
-      const chosen = asFound(asPrinting({ entry: pick }));
       const id = nextId.current++;
       pendingRef.current = { id, result, chosen, question };
       let placed: Pick<Item, 'receipt' | 'room'> = { receipt: null, room: null };
@@ -360,7 +374,7 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
         ),
       );
     },
-    [asFound, mode, nameOf, place, queuing, sameCard, sets],
+    [asFound, mode, nameOf, place, queuing, sameCard, sets, unsurePromo],
   );
 
   const latest = cleared ? undefined : items[0];
@@ -385,7 +399,7 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
    */
   const lookUp = useCallback(
     async (suggestion: SearchSuggestion) => {
-      const printings = sets.get(suggestion.setKey)?.printingsByBase.get(suggestion.baseNumber);
+      const printings = sets.get(suggestion.setKey)?.exactByBase.get(suggestion.baseNumber);
       const printing =
         (suggestion.matched && printingForNumber(printings ?? [], suggestion.matched)) ??
         sourcePrinting(printings ?? []);
@@ -445,9 +459,19 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
 
   /** Replace what a scan records — a different printing, or a different card entirely. */
   const choose = useCallback(
-    async (item: Item, picked: Printing) => {
-      // Answering a question picks the card; Foils mode still decides the stock.
-      const printing = item.question ? asFound(picked) : picked;
+    async (item: Item, picked: Printing, exact = false) => {
+      // Answering a question picks the card; Foils mode still decides the stock. An exact
+      // printing picked by hand is recorded as picked.
+      const printing = item.question && !exact ? asFound(picked) : picked;
+      // Which card is settled, but not which of its promos: ask that before recording it.
+      if (item.question && !exact && unsurePromo(printing)) {
+        setItems((current) =>
+          current.map((i) =>
+            i.id === item.id ? { ...i, chosen: printing, question: 'promo' } : i,
+          ),
+        );
+        return;
+      }
       let placed: Pick<Item, 'receipt' | 'room'> = { receipt: item.receipt, room: null };
       if (queuing) {
         if (item.receipt) await unqueueScan(item.receipt);
@@ -477,7 +501,7 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
         setItems((current) => current.map((i) => (i.id === item.id ? { ...i, stackCardId } : i)));
       }
     },
-    [asFound, mode, place, queuing, quotaOf, sets],
+    [asFound, mode, place, queuing, quotaOf, sets, unsurePromo],
   );
 
   /** Look up mode: the scan, as it stands, straight into the collection. */
@@ -493,11 +517,13 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
 
   /** The latest scan on the other stock — one tap instead of the Correct menu. */
   const foilToggle = (item: Item) => {
-    const printings = sets.get(item.chosen.setKey)?.printingsByBase.get(item.chosen.base) ?? [];
-    const other = finishCounterpart(printings, item.chosen.variant);
+    const printings = sets.get(item.chosen.setKey)?.exactByBase.get(item.chosen.base) ?? [];
+    const other = exactFinishCounterpart(printings, item.chosen);
     if (!other || item.question) return undefined;
     return () =>
-      void choose(item, { ...item.chosen, num: other.num, variant: other.variant }).catch(failed);
+      void choose(item, { ...item.chosen, num: other.num, variant: other.variant }, true).catch(
+        failed,
+      );
   };
 
   const remove = useCallback(
@@ -611,7 +637,7 @@ export function ScanPage({ sets }: { sets: Map<SetKey, LoadedSet> }) {
           nameOf={nameOf}
           sameCard={sameCard}
           previous={phase === 'stuck'}
-          onChoose={(p) => void choose(latest, p).catch(failed)}
+          onChoose={(p, exact) => void choose(latest, p, exact).catch(failed)}
           onRescan={() => void remove(latest, true).catch(failed)}
           onConfirm={() => void choose(latest, latest.chosen).catch(failed)}
           onToggleFoil={foilToggle(latest)}
@@ -852,7 +878,7 @@ function LatestScan({
    * and must not read as a guess at the new one.
    */
   previous?: boolean;
-  onChoose: (p: Printing) => void;
+  onChoose: (p: Printing, exact?: boolean) => void;
   onRescan: () => void;
   onConfirm: () => void;
   /** Flip the scan to its foil / non-foil printing; absent when it has none. */
@@ -864,12 +890,19 @@ function LatestScan({
 }) {
   const [correcting, setCorrecting] = useState(false);
   const [details, setDetails] = useState(false);
+  /** The promo picker opens with the question; closed, a button brings it back. */
+  const [picking, setPicking] = useState(true);
   const { chosen } = item;
   const [top] = item.result.matches;
   const fromBack = top?.entry.face === 'back' && top.entry.num === chosen.num;
   const set = sets.get(chosen.setKey);
   const card = set?.byNumber.get(chosen.base);
-  const printings = set?.printingsByBase.get(chosen.base) ?? [];
+  const printings = set?.exactByBase.get(chosen.base) ?? [];
+  const promos = printings.filter((p) => p.variant === 'promo' || p.variant === 'promo-foil');
+  // A foil read lists the foils first.
+  if (chosen.variant === 'promo-foil') {
+    promos.sort((a, b) => Number(a.variant === 'promo') - Number(b.variant === 'promo'));
+  }
   const alternatives = cardsIn(item.result.matches).filter(
     (m) => cardKey(m.entry) !== cardKey(chosen),
   );
@@ -893,7 +926,10 @@ function LatestScan({
     >
       <img
         className={styles.art}
-        src={artUrl(chosen.setKey, artNumber(printings, chosen))}
+        src={artUrl(
+          chosen.setKey,
+          exactArtNumber(printings, { num: chosen.num, variant: chosen.variant }),
+        )}
         alt=""
       />
       <div className={styles.details}>
@@ -932,6 +968,15 @@ function LatestScan({
                   {p.setKey} #{p.num}
                 </button>
               ))}
+            </div>
+          </div>
+        ) : item.question === 'promo' ? (
+          <div className={styles.question}>
+            <p>This card has more than one promo version, so it isn’t added yet. Which is it?</p>
+            <div className={styles.choices}>
+              <button type="button" className={styles.primary} onClick={() => setPicking(true)}>
+                Choose version
+              </button>
             </div>
           </div>
         ) : item.question === 'card' ? (
@@ -1006,6 +1051,18 @@ function LatestScan({
             </button>
           )}
         </div>
+        {item.question === 'promo' && picking && (
+          <PromoPickDialog
+            name={card?.Name ?? nameOf(chosen)}
+            setKey={chosen.setKey}
+            options={promos}
+            printings={printings}
+            landscape={isLandscapeArt(card?.Type)}
+            onPick={(p) => onChoose({ ...chosen, num: p.num, variant: p.variant }, true)}
+            onRescan={onRescan}
+            onClose={() => setPicking(false)}
+          />
+        )}
         {details && <ScanCardDialog sets={sets} card={chosen} onClose={() => setDetails(false)} />}
 
         {correcting && (
@@ -1018,13 +1075,14 @@ function LatestScan({
                   type="button"
                   className={styles.chip}
                   aria-pressed={p.num === chosen.num}
+                  aria-label={exactLabel(p, printings)}
                   title={`${variantLabel(p.variant)} · ${p.num}`}
                   onClick={() => {
-                    onChoose({ ...chosen, num: p.num, variant: p.variant });
+                    onChoose({ ...chosen, num: p.num, variant: p.variant }, true);
                     setCorrecting(false);
                   }}
                 >
-                  {variantShortLabel(p.variant)}
+                  {exactShortLabel(p, printings)}
                 </button>
               ))}
             </div>

@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 import { sourcePrinting } from '~/data/intake';
-import { artUrl, toSearchCatalog, variantLabel, type LoadedSet } from '~/domain/catalog';
+import {
+  artUrl,
+  exactLabel,
+  toSearchCatalog,
+  variantLabel,
+  type LoadedSet,
+} from '~/domain/catalog';
 import type { StackCardInput } from '~/domain/putAway';
 import type { SetKey } from '~/domain/types';
 import type { Printing } from '~/features/scan/usePlaceScan';
@@ -42,7 +48,8 @@ export function FixCardSheet({ card, sets, onCorrect, onMissedCopy, onRemove, on
       return printing ? [{ setKey: other.setKey, base: same.Number, printing }] : [];
     });
   }, [sets, card.setKey, scanned]);
-  const printings = set?.printingsByBase.get(card.base) ?? [];
+  // Each promo number on its own, so the one in hand can be picked.
+  const printings = set?.exactByBase.get(card.base) ?? [];
   const unsure = card.fate === 'unsure';
   const catalogs = useMemo(() => [...sets.values()].map(toSearchCatalog), [sets]);
 
@@ -99,7 +106,7 @@ export function FixCardSheet({ card, sets, onCorrect, onMissedCopy, onRemove, on
                   )
                 }
               >
-                {variantLabel(p.variant)}
+                {exactLabel(p, printings)}
               </button>
             ))}
           </div>
