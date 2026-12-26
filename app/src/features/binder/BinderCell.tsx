@@ -1,7 +1,9 @@
 import type { CatalogCard } from '~/domain/catalog';
-import { selectArtPrinting, shownArtNumber } from '~/domain/artSelection';
+import { pocketArtNumber, selectArtPrinting } from '~/domain/artSelection';
+import { exactPrintings } from '~/domain/catalog';
 import {
   binderCount,
+  pocketByNum,
   pocketCounts,
   sumVariants,
   type Homes,
@@ -70,7 +72,13 @@ export function BinderCell({
   const pocket = pocketCounts(counts, held);
   // The slot shows its pocket only: bulk-box copies live in the List and Bulk pages.
   const choice = catalogCard ? selectArtPrinting(catalogCard, pocket) : undefined;
-  const artNumber = choice ? shownArtNumber(choice.printing, promoArt) : undefined;
+  const byNum =
+    catalogCard && counts.binderByNum
+      ? pocketByNum(counts, pocket.byVariant, exactPrintings(catalogCard.printings))
+      : undefined;
+  const artNumber = choice
+    ? pocketArtNumber(choice.printing, byNum, promoArt, choice.foil)
+    : undefined;
   const art = useCardArt({
     setKey,
     num: artNumber,

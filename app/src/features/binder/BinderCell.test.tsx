@@ -246,3 +246,50 @@ describe('the in-decks marker', () => {
     expect(screen.getByRole('button')).toHaveAccessibleName(/3 of 3 in binder\./);
   });
 });
+
+describe('BinderCell art for a card with several promo versions', () => {
+  const leia: CatalogCard = {
+    base: 59,
+    name: 'Leia Organa',
+    type: 'Unit',
+    aspects: [],
+    printings: [
+      { num: '059', variant: 'normal' },
+      { num: 'P26-238', variant: 'promo', aliases: ['CST-002'] },
+      { num: 'P26-238F', variant: 'promo-foil', aliases: ['CST-002F'] },
+    ],
+  };
+
+  it.each([
+    ['CST-002', 'promo', undefined, 'CST/002'],
+    ['CST-002F', 'promo-foil', undefined, 'CST/002'],
+    ['P26-238', 'promo', undefined, 'P26/238'],
+    // A picture chosen before the copy was identified doesn't override what is owned.
+    ['CST-002', 'promo', 'P26-238', 'CST/002'],
+  ])('shows the version owned: %s', async (num, variant, chosen, path) => {
+    const counts = indexOwnership([{ base: 59, num, variant: variant as never, count: 1 }]).get(
+      59,
+    )!;
+    const { container } = render(
+      <BinderCell
+        colIndex={1}
+        card={unit}
+        catalogCard={leia}
+        setKey="ASH"
+        page={1}
+        row={1}
+        column={1}
+        selected={false}
+        counts={counts}
+        held={{ binder: {}, bulk: {} }}
+        decks={[]}
+        quota={3}
+        promoArt={chosen}
+        onSelect={() => {}}
+      />,
+    );
+    await waitFor(() =>
+      expect(artElement(container).getAttribute('src')).toContain(`/card-art/${path}.png`),
+    );
+  });
+});

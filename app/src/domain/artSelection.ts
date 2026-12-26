@@ -60,6 +60,27 @@ export function isLandscapeArt(type: string | undefined): boolean {
   return normalized === 'leader' || normalized === 'base';
 }
 
+/**
+ * The number whose picture a binder pocket shows: the promo version actually in it, since
+ * versions of one Promo can have entirely different art. `held` is the pocket by exact
+ * number. A version picked by hand wins only while it is in the pocket, or when nothing
+ * says which one is. `foil` puts a version held in foil (`CST-002F`) first.
+ */
+export function pocketArtNumber(
+  printing: Printing,
+  held: Readonly<Record<string, number>> | undefined,
+  chosen: string | undefined,
+  foil = false,
+): string {
+  const has = (num: string) => (held?.[num] ?? 0) > 0;
+  const numbers = promoArtOptions(printing);
+  const inPocket = numbers.filter((n) => has(n) || has(`${n}F`));
+  const foils = foil ? inPocket.filter((n) => has(`${n}F`)) : [];
+  const candidates = foils.length ? foils : inPocket;
+  if (chosen && candidates.includes(chosen)) return chosen;
+  return candidates[0] ?? shownArtNumber(printing, chosen);
+}
+
 export type ArtChoice = {
   printing: Printing;
   /** False when you own none of this card — the caller renders it greyscale. */
